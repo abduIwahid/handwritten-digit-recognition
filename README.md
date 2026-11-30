@@ -8,7 +8,7 @@ A neural network built **completely from scratch in Python + NumPy** — no Tens
 
 ## Live demo
 
-**▶ Try it live: https://handwritten-digit-recognition-nine-iota.vercel.app**
+**▶ Try it live: https://drawdigits.vercel.app**
 
 Draw a digit with the mouse — the model predicts **live, as you draw**, with confidence bars for all ten digits. (Or open `demo/index.html` locally.)
 

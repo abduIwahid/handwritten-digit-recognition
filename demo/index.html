@@ -51,6 +51,22 @@
   .btn-expand:hover .lbl, .btn-expand:focus-visible .lbl { opacity: 1; }
   .btn-expand .ic { width: 42px; flex: 0 0 42px; display: grid; place-items: center; }
 
+
+  nav.main a.btn-primary { color: #fff; }
+  nav.main a.btn-ghost { color: var(--ink); }
+  .ghbtn { border-radius: 999px; gap: 8px; }
+  .burger { width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid var(--line); background: var(--card);
+            border-radius: 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
+  .burger span { display: block; width: 20px; height: 2px; background: var(--ink); border-radius: 2px; transition: transform .2s ease, opacity .2s ease; }
+  .burger.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+  .burger.open span:nth-child(2) { opacity: 0; }
+  .burger.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+  .menu { display: none; border-top: 1px solid var(--line); background: var(--card); }
+  .menu.open { display: block; }
+  .menu a { display: block; padding: 13px 4px; font-weight: 700; color: var(--ink); text-decoration: none; border-bottom: 1px solid #f0f1f2; }
+  .menu a:last-child { border-bottom: none; }
+  .menu a:hover { color: var(--accent); }
+
   /* ---------- breadcrumbs ---------- */
   .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 18px; font-size: .86rem; color: var(--muted); }
   .crumbs a { color: var(--muted); text-decoration: none; font-weight: 600; }
@@ -202,6 +218,7 @@
   }
   @media (max-width: 620px) {
     .brand .sub { display: none; }
+    .airpill { display: none; }
     nav.main { gap: 10px; }
     header .btn { white-space: nowrap; }
     .btn-small { padding: 8px 14px; min-height: 38px; }
@@ -234,10 +251,21 @@
       <a class="navlink" href="#network">Network</a>
       <a class="navlink" href="#results">Results</a>
       <a class="navlink" href="#team">Team</a>
-      <a class="btn btn-ghost btn-small" href="air.html" style="border-radius:999px">Air Writing</a>
-      <a class="btn btn-primary btn-expand" href="https://github.com/abduIwahid/handwritten-digit-recognition" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28 1.06.9.31 2.43 0 1.08-.01 1.96-.01 1.42 0 1.83.55.57 4.57-1.52 7.84-5.83 7.84-10.91C23.5 5.65 18.35.5 12 .5z"/></svg></span><span class="lbl">GitHub</span></a>
+      <a class="btn btn-ghost btn-small airpill" href="air.html" style="border-radius:999px">Air Writing</a>
+      <a class="btn btn-primary btn-small ghbtn" href="https://github.com/abduIwahid/handwritten-digit-recognition" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28 1.06.9.31 2.43 0 1.08-.01 1.96-.01 1.42 0 1.83.55.57 4.57-1.52 7.84-5.83 7.84-10.91C23.5 5.65 18.35.5 12 .5z"/></svg>GitHub</a>
+      <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button>
     </nav>
   </div>
+  <div class="menu" id="menu"><div class="fluid">
+    <a href="#demo">Live demo</a>
+    <a href="air.html">Air Writing</a>
+    <a href="#how">How it works</a>
+    <a href="#network">The network</a>
+    <a href="#results">Results</a>
+    <a href="#team">Team</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/abduIwahid/handwritten-digit-recognition" target="_blank" rel="noopener">GitHub repository</a>
+  </div></div>
 </header>
 
 <div class="fluid">
@@ -441,6 +469,20 @@
 </footer>
 
 <script>
+// ---------- hamburger menu ----------
+(() => {
+  const b = document.getElementById('burger'), m = document.getElementById('menu');
+  if (!b || !m) return;
+  b.addEventListener('click', () => {
+    const open = m.classList.toggle('open');
+    b.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', open);
+  });
+  m.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+    m.classList.remove('open'); b.classList.remove('open'); b.setAttribute('aria-expanded', 'false');
+  }));
+})();
+
 // ---------- marquee content (project concepts, honest band) ----------
 (() => {
   const items = ['NumPy only', 'Backpropagation', 'Gradient Descent', 'MNIST', 'ReLU', 'Softmax', 'Cross-Entropy', 'He Initialisation', '97.87% accuracy'];
@@ -495,14 +537,31 @@ cv.addEventListener('touchstart', start); cv.addEventListener('touchmove', move)
 document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); show(null); drawViz(null); };
 
 function toInput() {
+  // MNIST-style preprocessing (v2): crop to the drawing's bounding box,
+  // fit it into a 20x20 box keeping its shape, then centre it by centre
+  // of mass - exactly how the MNIST digits themselves were prepared.
+  const W2 = cv.width, H2 = cv.height;
+  const px = ctx.getImageData(0, 0, W2, H2).data;
+  let minX = W2, minY = H2, maxX = -1, maxY = -1;
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+    if (px[(y * W2 + x) * 4] > 24) {
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < 0) return null;
+  const bw = maxX - minX + 1, bh = maxY - minY + 1;
+  const scale = 20 / Math.max(bw, bh);
+  const dw = Math.max(1, Math.round(bw * scale)), dh = Math.max(1, Math.round(bh * scale));
   const small = document.createElement('canvas'); small.width = 28; small.height = 28;
   const sctx = small.getContext('2d');
-  sctx.drawImage(cv, 0, 0, 28, 28);
-  const px = sctx.getImageData(0, 0, 28, 28).data;
+  sctx.imageSmoothingEnabled = true;
+  sctx.drawImage(cv, minX, minY, bw, bh, Math.round((28 - dw) / 2), Math.round((28 - dh) / 2), dw, dh);
+  const sp = sctx.getImageData(0, 0, 28, 28).data;
   let img = new Float32Array(784), sum = 0, cx = 0, cy = 0;
-  for (let i = 0; i < 784; i++) { img[i] = px[i * 4] / 255; sum += img[i]; cx += (i % 28) * img[i]; cy += Math.floor(i / 28) * img[i]; }
+  for (let i = 0; i < 784; i++) { img[i] = sp[i * 4] / 255; sum += img[i]; cx += (i % 28) * img[i]; cy += Math.floor(i / 28) * img[i]; }
   if (sum === 0) return null;
-  const dx = Math.round(14 - cx / sum), dy = Math.round(14 - cy / sum);
+  const dx = Math.round(13.5 - cx / sum), dy = Math.round(13.5 - cy / sum);
   const out = new Float32Array(784);
   for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) {
     const nx = x + dx, ny = y + dy;

@@ -15,7 +15,7 @@ PROVIDER = "custom.vercel-api"
 HOST = "api.vercel.com"
 BASE = f"https://{HOST}"
 TEAM = "team_MMXLOo6ugZsrpD4JCZPDXN8U"
-PROJECT = "handwritten-digit-recognition"
+PROJECT = "digitnet"
 DEMO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo")
 FILES = ["index.html", "air.html", "weights.json"]
 
