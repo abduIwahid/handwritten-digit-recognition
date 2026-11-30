@@ -9,25 +9,32 @@
   body { font-family: "Segoe UI", system-ui, sans-serif; background: #0f1226; color: #eef0ff;
          min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px; }
   h1 { font-size: clamp(1.3rem, 4vw, 2rem); text-align: center; }
-  .sub { color: #9aa3d0; text-align: center; margin: 6px 0 18px; font-size: .95rem; max-width: 560px; }
+  .sub { color: #9aa3d0; text-align: center; margin: 6px 0 18px; font-size: .95rem; max-width: 600px; }
   .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; }
   .panel { background: #171b38; border: 1px solid #262c55; border-radius: 16px; padding: 16px; text-align: center; }
-  video { width: min(78vw, 320px); border-radius: 10px; transform: scaleX(-1); background:#000; }
+  .cambox { position: relative; width: min(78vw, 320px); margin: 0 auto; }
+  video { width: 100%; border-radius: 10px; transform: scaleX(-1); background:#000; display: block; }
+  canvas#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   canvas#draw { background: #000; border-radius: 10px; width: min(78vw, 320px); height: min(78vw, 320px); }
   .big { font-size: 4rem; font-weight: 700; color: #8f88ff; }
   button { padding: 11px 22px; border: none; border-radius: 9px; font-size: 1rem; cursor: pointer; background: #6c63ff; color: #fff; margin-top: 12px; }
   .hint { color: #69719f; font-size: .85rem; margin-top: 10px; }
+  .hint.on { color: #37d67a; font-weight: 600; }
   a { color: #8f88ff; }
 </style>
 </head>
 <body>
   <h1>Air Writing (Bonus)</h1>
-  <p class="sub">Allow the camera, then hold up your hand: <b>index finger up = draw</b>, <b>open palm / fist = lift the pen</b>.
-  The same from-scratch model predicts what you draw in the air. <a href="index.html">← Back to mouse demo</a></p>
+  <p class="sub">Allow the camera, then <b>pinch your thumb and index finger together to draw</b> —
+  separate them and the pen lifts. Nothing is tracked while your fingers are apart.
+  The same from-scratch model predicts what you draw. <a href="index.html">← Back to mouse demo</a></p>
 
   <div class="wrap">
     <div class="panel">
-      <video id="cam" autoplay playsinline></video>
+      <div class="cambox">
+        <video id="cam" autoplay playsinline></video>
+        <canvas id="overlay" width="640" height="480"></canvas>
+      </div>
       <div class="hint" id="status">Camera not started yet</div>
       <button id="start">Start camera</button>
     </div>
@@ -47,9 +54,9 @@ fetch('weights.json').then(r => r.json()).then(j => { W = j.weights; B = j.biase
 
 const cv = document.getElementById('draw'), ctx = cv.getContext('2d');
 ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff';
-let pen = false;
+const overlay = document.getElementById('overlay'), octx = overlay.getContext('2d');
 
-document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, 280, 280); document.getElementById('big').textContent = '–'; };
+document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, 280, 280); document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; };
 
 function toInput() {
   const small = document.createElement('canvas'); small.width = 28; small.height = 28;
@@ -91,25 +98,64 @@ function predict() {
   document.getElementById('conf').textContent = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
 }
 
+// ---- pinch-to-draw tracking ----
+// Pen is DOWN only while thumb tip (4) and index tip (8) are pinched together.
+// Pen point = midpoint of the two fingertips (much steadier than one fingertip).
+// An exponential smoother + quadratic curves remove hand jitter.
+const PINCH_ON = 0.045, PINCH_OFF = 0.065;   // hysteresis so the pen does not flicker
+let penDown = false, smooth = null, lastMid = null;
+
+function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+
 const video = document.getElementById('cam');
 const status = document.getElementById('status');
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
   hands.onResults(res => {
-    if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) { pen = false; status.textContent = 'No hand seen'; return; }
+    octx.clearRect(0, 0, 640, 480);
+    if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
+      penDown = false; smooth = null; lastMid = null;
+      status.textContent = 'No hand seen'; status.classList.remove('on');
+      return;
+    }
     const lm = res.multiHandLandmarks[0];
-    const tip = lm[8];                       // index fingertip
-    const indexUp = tip.y < lm[6].y;
-    const middleUp = lm[12].y < lm[10].y;
-    const x = (1 - tip.x) * 280, y = tip.y * 280;   // mirrored to match the video
-    if (indexUp && !middleUp) {              // only index up -> draw
-      status.textContent = 'Drawing…';
-      if (!pen) { ctx.beginPath(); ctx.moveTo(x, y); pen = true; }
-      else { ctx.lineTo(x, y); ctx.stroke(); predict(); }
-    } else { pen = false; status.textContent = 'Pen lifted'; }
+    const d = dist(lm[4], lm[8]);
+    if (!penDown && d < PINCH_ON) penDown = true;
+    else if (penDown && d > PINCH_OFF) penDown = false;
+
+    // pen point: midpoint of thumb tip + index tip, mirrored to match the video
+    const mx = 1 - (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;
+
+    // marker on the camera view: green = drawing, grey = pen up
+    octx.beginPath();
+    octx.arc(mx * 640, my * 480, penDown ? 14 : 9, 0, Math.PI * 2);
+    octx.fillStyle = penDown ? 'rgba(55,214,122,.85)' : 'rgba(200,200,220,.55)';
+    octx.fill();
+
+    if (!penDown) {
+      smooth = null; lastMid = null;
+      status.textContent = 'Pen up — pinch thumb + index together to draw'; status.classList.remove('on');
+      return;
+    }
+    status.textContent = 'Drawing…'; status.classList.add('on');
+
+    // use the central 70% of the camera view for the canvas: finer control, less edge error
+    const nx = Math.min(1, Math.max(0, (mx - 0.15) / 0.7)) * 280;
+    const ny = Math.min(1, Math.max(0, (my - 0.15) / 0.7)) * 280;
+
+    if (!smooth) { smooth = { x: nx, y: ny }; ctx.beginPath(); ctx.moveTo(nx, ny); lastMid = { x: nx, y: ny }; return; }
+    // exponential smoothing kills jitter; faster hand movement follows more closely
+    const speed = Math.hypot(nx - smooth.x, ny - smooth.y);
+    const alpha = Math.min(0.85, 0.3 + speed / 120);
+    smooth = { x: smooth.x + alpha * (nx - smooth.x), y: smooth.y + alpha * (ny - smooth.y) };
+    const mid = { x: (smooth.x + lastMid.x) / 2, y: (smooth.y + lastMid.y) / 2 };
+    ctx.quadraticCurveTo(lastMid.x, lastMid.y, mid.x, mid.y);
+    ctx.stroke();
+    lastMid = { x: smooth.x, y: smooth.y };
+    predict();
   });
-  const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 320, height: 240 });
+  const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 640, height: 480 });
   cam.start();
   status.textContent = 'Camera starting…';
 };
