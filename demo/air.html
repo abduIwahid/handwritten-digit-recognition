@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Air Writing — Bonus Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: #0f1226; color: #eef0ff;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px 16px; }
+  h1 { font-size: clamp(1.3rem, 4vw, 2rem); text-align: center; }
+  .sub { color: #9aa3d0; text-align: center; margin: 6px 0 18px; font-size: .95rem; max-width: 560px; }
+  .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; }
+  .panel { background: #171b38; border: 1px solid #262c55; border-radius: 16px; padding: 16px; text-align: center; }
+  video { width: min(78vw, 320px); border-radius: 10px; transform: scaleX(-1); background:#000; }
+  canvas#draw { background: #000; border-radius: 10px; width: min(78vw, 320px); height: min(78vw, 320px); }
+  .big { font-size: 4rem; font-weight: 700; color: #8f88ff; }
+  button { padding: 11px 22px; border: none; border-radius: 9px; font-size: 1rem; cursor: pointer; background: #6c63ff; color: #fff; margin-top: 12px; }
+  .hint { color: #69719f; font-size: .85rem; margin-top: 10px; }
+  a { color: #8f88ff; }
+</style>
+</head>
+<body>
+  <h1>Air Writing (Bonus)</h1>
+  <p class="sub">Allow the camera, then hold up your hand: <b>index finger up = draw</b>, <b>open palm / fist = lift the pen</b>.
+  The same from-scratch model predicts what you draw in the air. <a href="index.html">← Back to mouse demo</a></p>
+
+  <div class="wrap">
+    <div class="panel">
+      <video id="cam" autoplay playsinline></video>
+      <div class="hint" id="status">Camera not started yet</div>
+      <button id="start">Start camera</button>
+    </div>
+    <div class="panel">
+      <canvas id="draw" width="280" height="280"></canvas>
+      <div class="big" id="big">–</div>
+      <div class="hint" id="conf">Prediction appears here</div>
+      <button id="clear">Clear</button>
+    </div>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script>
+let W = null, B = null;
+fetch('weights.json').then(r => r.json()).then(j => { W = j.weights; B = j.biases; });
+
+const cv = document.getElementById('draw'), ctx = cv.getContext('2d');
+ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff';
+let pen = false;
+
+document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, 280, 280); document.getElementById('big').textContent = '–'; };
+
+function toInput() {
+  const small = document.createElement('canvas'); small.width = 28; small.height = 28;
+  const sctx = small.getContext('2d'); sctx.drawImage(cv, 0, 0, 28, 28);
+  const px = sctx.getImageData(0, 0, 28, 28).data;
+  let img = new Float32Array(784), sum = 0, cx = 0, cy = 0;
+  for (let i = 0; i < 784; i++) { img[i] = px[i * 4] / 255; sum += img[i]; cx += (i % 28) * img[i]; cy += Math.floor(i / 28) * img[i]; }
+  if (sum === 0) return null;
+  const dx = Math.round(14 - cx / sum), dy = Math.round(14 - cy / sum);
+  const out = new Float32Array(784);
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) {
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && nx < 28 && ny >= 0 && ny < 28) out[ny * 28 + nx] = img[y * 28 + x];
+  }
+  return out;
+}
+
+function forward(x) {
+  let a = Array.from(x);
+  for (let l = 0; l < W.length; l++) {
+    const w = W[l], b = B[l], out = new Array(b.length).fill(0);
+    for (let j = 0; j < b.length; j++) { let s = b[j]; for (let i = 0; i < a.length; i++) s += a[i] * w[i][j]; out[j] = s; }
+    if (l === W.length - 1) {
+      const m = Math.max(...out); let tot = 0;
+      for (let j = 0; j < out.length; j++) { out[j] = Math.exp(out[j] - m); tot += out[j]; }
+      for (let j = 0; j < out.length; j++) out[j] /= tot;
+    } else for (let j = 0; j < out.length; j++) out[j] = Math.max(0, out[j]);
+    a = out;
+  }
+  return a;
+}
+
+function predict() {
+  if (!W) return;
+  const inp = toInput(); if (!inp) return;
+  const p = forward(inp);
+  let top = 0; for (let d = 1; d < 10; d++) if (p[d] > p[top]) top = d;
+  document.getElementById('big').textContent = top;
+  document.getElementById('conf').textContent = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
+}
+
+const video = document.getElementById('cam');
+const status = document.getElementById('status');
+document.getElementById('start').onclick = () => {
+  const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+  hands.onResults(res => {
+    if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) { pen = false; status.textContent = 'No hand seen'; return; }
+    const lm = res.multiHandLandmarks[0];
+    const tip = lm[8];                       // index fingertip
+    const indexUp = tip.y < lm[6].y;
+    const middleUp = lm[12].y < lm[10].y;
+    const x = (1 - tip.x) * 280, y = tip.y * 280;   // mirrored to match the video
+    if (indexUp && !middleUp) {              // only index up -> draw
+      status.textContent = 'Drawing…';
+      if (!pen) { ctx.beginPath(); ctx.moveTo(x, y); pen = true; }
+      else { ctx.lineTo(x, y); ctx.stroke(); predict(); }
+    } else { pen = false; status.textContent = 'Pen lifted'; }
+  });
+  const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 320, height: 240 });
+  cam.start();
+  status.textContent = 'Camera starting…';
+};
+</script>
+</body>
+</html>
