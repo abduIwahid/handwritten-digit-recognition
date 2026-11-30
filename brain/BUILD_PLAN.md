@@ -4,26 +4,27 @@
 - [x] Project brain + PRD + architecture + decisions
 - [x] Full feature list fixed (digits only; letters = future extension)
 
-## Phase 2 — The network (core marks)
-- [ ] `src/neural_network.py` — forward, backprop, train loop (NumPy only)
-- [ ] `src/train.py` — MNIST download, training, weight export
-- [ ] Verify: test accuracy ≥ 95%
-- [ ] Confusion matrix + per-digit accuracy
+## Phase 2 — The network (core marks) ✅ DONE 30 Nov 2026
+- [x] `src/neural_network.py` — forward, backprop, train loop (NumPy only)
+- [x] `src/train.py` — MNIST download, training, weight export
+- [x] Verify: test accuracy ≥ 95% → **97.87%** (9,787/10,000)
+- [x] Confusion matrix + per-digit accuracy (`src/evaluate.py`; weakest digit 5 = 96.41%)
 
-## Phase 3 — Live demo
-- [ ] `demo/index.html` — canvas drawing, real-time prediction, confidence bars
-- [ ] Preprocessing matched to MNIST (centre-of-mass shift)
-- [ ] Verify: draw test digits in a headless browser, predictions correct
+## Phase 3 — Live demo ✅ DONE 30 Nov 2026
+- [x] `demo/index.html` — canvas drawing, real-time prediction, confidence bars
+- [x] Preprocessing matched to MNIST (centre-of-mass shift)
+- [x] Verify: headless-browser draws of 7, 3, 8 all predicted correctly (7 at 100% confidence)
 
-## Phase 4 — Bonus: air writing
-- [ ] `demo/air.html` — MediaPipe Hands fingertip tracking → same canvas/model
-- [ ] Note: camera test happens on Wadi's laptop (sandbox has no camera)
+## Phase 4 — Bonus: air writing ✅ CODE DONE 30 Nov 2026
+- [x] `demo/air.html` — MediaPipe Hands fingertip tracking → same canvas/model
+- [ ] Camera test on a real laptop (sandbox has no camera) — Wadi/group to try once
 
-## Phase 5 — Submission pack
-- [ ] Training notebook with curves + explanation
-- [ ] `docs/REPORT_OUTLINE.md` followed into a full report
-- [ ] `brain/VIVA_PREP.md` — Q&A from our own code
-- [ ] GitHub repo public, README with demo link + screenshots
+## Phase 5 — Submission pack (mostly done)
+- [x] Training notebook with curves + explanation (executed, outputs embedded)
+- [ ] `docs/REPORT_OUTLINE.md` followed into a full report (at submission time)
+- [x] `brain/VIVA_PREP.md` — Q&A from our own code
+- [x] GitHub repo public, README + screenshot — github.com/abduIwahid/handwritten-digit-recognition
+- [ ] Optional: enable GitHub Pages (Settings → Pages → main /demo) for a live demo link — PAT lacks Pages scope, 3 clicks by Wadi
 
 ## Cut list (drop in this order if time runs short)
 1. Air writing (bonus — always cut first)
