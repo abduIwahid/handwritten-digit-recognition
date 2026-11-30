@@ -3,79 +3,212 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Air Writing — Bonus Demo</title>
+<title>Air Writing — Handwritten Digit Recognition</title>
+<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Pinch thumb and index finger to draw — the from-scratch NumPy network predicts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --accent: #3385F0;
-    --accent-dark: #1f6ad6;
-    --ink: #101828;
-    --muted: #5b6b82;
-    --line: #e3e9f2;
-    --card: #ffffff;
-    --bg: #f4f7fc;
-    --green: #12b76a;
-    --radius: 18px;
+    --accent: #3385F0; --accent-dark: #1f6ad6; --accent-soft: #e8f1fe;
+    --ink: #101828; --muted: #5b6b82; --line: #e3e9f2; --card: #ffffff; --bg: #f4f7fc;
+    --green: #12b76a; --radius: 18px; --header-h: 64px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink);
-         min-height: 100vh; display: flex; flex-direction: column; align-items: center;
-         padding: clamp(16px, 4vw, 40px) clamp(12px, 4vw, 24px); }
-  .badge { display: inline-block; background: #e8f1fe; color: var(--accent-dark); font-weight: 700;
-           font-size: .78rem; letter-spacing: .04em; padding: 6px 14px; border-radius: 999px; text-transform: uppercase; }
-  h1 { font-size: clamp(1.55rem, 5vw, 2.6rem); font-weight: 800; text-align: center; margin-top: 14px; letter-spacing: -.01em; }
-  .sub { color: var(--muted); text-align: center; margin: 10px auto 26px; font-size: clamp(.92rem, 2.5vw, 1.02rem);
-         max-width: 640px; line-height: 1.55; }
-  .sub a { color: var(--accent); font-weight: 600; text-decoration: none; }
-  .sub a:hover { text-decoration: underline; }
-  .wrap { display: flex; gap: clamp(14px, 3vw, 26px); flex-wrap: wrap; justify-content: center; align-items: stretch; width: 100%; max-width: 860px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-          box-shadow: 0 10px 30px rgba(16, 24, 40, .06); padding: clamp(16px, 3vw, 24px); text-align: center; }
-  .card h2 { font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
-  .cambox { position: relative; width: min(76vw, 320px); margin: 0 auto; }
-  video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #0b0e1a; display: block; }
+  html { scroll-behavior: smooth; }
+  body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+  .fluid { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 32px); }
+
+  header.site { position: sticky; top: 0; z-index: 50; background: var(--card); border-bottom: 1px solid var(--line); }
+  .header-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: var(--header-h); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.02rem; color: var(--ink); text-decoration: none; }
+  .brand .mark { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 1rem; }
+  nav.main { display: flex; align-items: center; gap: clamp(14px, 3vw, 30px); }
+  nav.main a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: .93rem; }
+  nav.main a:hover { color: var(--accent); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 24px;
+         border-radius: 999px; border: none; font-family: inherit; font-size: .98rem; font-weight: 700; cursor: pointer;
+         text-decoration: none; transition: background .2s ease, transform .15s ease; }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-dark); }
+  .btn-ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-small { min-height: 42px; padding: 9px 18px; font-size: .9rem; border-radius: 12px; }
+
+  .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 18px; font-size: .86rem; color: var(--muted); }
+  .crumbs a { color: var(--muted); text-decoration: none; font-weight: 600; }
+  .crumbs a:hover { color: var(--accent); }
+  .crumbs .sep { opacity: .5; }
+  .crumbs .here { color: var(--ink); font-weight: 700; }
+
+  .hero { text-align: center; padding: clamp(32px, 6vw, 60px) 0 clamp(22px, 4vw, 40px); }
+  .badge { display: inline-block; background: var(--accent-soft); color: var(--accent-dark); font-weight: 700;
+           font-size: .78rem; letter-spacing: .05em; padding: 7px 15px; border-radius: 999px; text-transform: uppercase; }
+  .hero h1 { font-size: clamp(1.9rem, 5.4vw, 3.1rem); font-weight: 800; line-height: 1.12; letter-spacing: -.015em; margin-top: 16px; }
+  .hero h1 .hl { color: var(--accent); }
+  .hero p { color: var(--muted); font-size: clamp(.98rem, 2.4vw, 1.1rem); max-width: 640px; margin: 14px auto 0; }
+
+  section.block { padding: clamp(36px, 6vw, 64px) 0 0; }
+  .sec-head { text-align: center; max-width: 640px; margin: 0 auto clamp(22px, 4vw, 36px); }
+  .sec-head h2 { font-size: clamp(1.45rem, 4vw, 2.1rem); font-weight: 800; letter-spacing: -.01em; }
+  .sec-head p { color: var(--muted); margin-top: 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(16,24,40,.05); padding: clamp(18px, 3vw, 26px); }
+  .card h3 { font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+
+  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 3vw, 26px); align-items: start; }
+  .cambox { position: relative; width: 100%; }
+  video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #0b0e1a; display: block; aspect-ratio: 4/3; object-fit: cover; }
   canvas#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  canvas#draw { background: #0b0e1a; border-radius: 12px; width: min(76vw, 320px); height: min(76vw, 320px); display: block; margin: 0 auto; }
-  .big { font-size: clamp(3.4rem, 12vw, 4.6rem); font-weight: 800; line-height: 1.05; color: var(--accent); margin-top: 10px; }
-  button { min-height: 48px; padding: 12px 22px; border: none; border-radius: 12px; font-family: inherit;
-           font-size: 1rem; font-weight: 700; cursor: pointer; background: var(--accent); color: #fff;
-           margin-top: 14px; transition: transform .08s, background .15s; }
-  button:hover { background: var(--accent-dark); }
-  button:active { transform: scale(.97); }
-  .hint { color: var(--muted); font-size: .88rem; font-weight: 600; margin-top: 12px; min-height: 1.3em; }
+  canvas#draw { background: #0b0e1a; border-radius: 12px; width: 100%; aspect-ratio: 1; display: block; }
+  .big { font-size: clamp(3.6rem, 11vw, 5rem); font-weight: 800; line-height: 1.05; color: var(--accent); text-align: center; margin-top: 12px; }
+  .big.pop { animation: pop .28s ease; }
+  @keyframes pop { 40% { transform: scale(1.12); } }
+  .hint { color: var(--muted); font-size: .9rem; font-weight: 600; margin-top: 12px; min-height: 1.4em; text-align: center; }
   .hint.on { color: var(--green); }
+  .card .btn { width: 100%; margin-top: 14px; border-radius: 12px; }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2.5vw, 22px); }
+  .step .num { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark);
+               display: grid; place-items: center; font-weight: 800; margin-bottom: 12px; }
+  .step h4 { font-size: 1.02rem; font-weight: 700; margin-bottom: 6px; }
+  .step p { color: var(--muted); font-size: .93rem; }
+
+  footer.site { margin-top: clamp(44px, 7vw, 84px); background: var(--card); border-top: 1px solid var(--line); overflow: hidden; }
+  .foot-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 28px; padding: 40px 0 8px; }
+  .foot-grid h5 { font-size: .82rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .foot-grid a { display: block; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .93rem; margin-bottom: 8px; }
+  .foot-grid a:hover { color: var(--accent); }
+  .foot-grid p { color: var(--muted); font-size: .93rem; max-width: 340px; }
+  .wordmark { font-weight: 800; text-align: center; line-height: .95; letter-spacing: .02em;
+              font-size: clamp(3rem, 11.5vw, 9.5rem); color: var(--accent); opacity: .10; user-select: none;
+              transform: translateY(18%); white-space: nowrap; }
+  .foot-bar { border-top: 1px solid var(--line); padding: 16px 0 20px; display: flex; flex-wrap: wrap; gap: 8px;
+              justify-content: space-between; color: var(--muted); font-size: .85rem; }
+
+  .rv { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; }
+  .rv.in { opacity: 1; transform: none; }
+
+  @media (max-width: 1024px) { .foot-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 860px) {
+    .demo-grid { grid-template-columns: 1fr; }
+    nav.main a.navlink { display: none; }
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 620px) { .foot-grid { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .rv { opacity: 1; transform: none; transition: none; }
+    .big.pop { animation: none; }
+  }
 </style>
 </head>
 <body>
-  <span class="badge">Bonus feature</span>
-  <h1>Air Writing</h1>
-  <p class="sub">Allow the camera, then <b>pinch your thumb and index finger together to draw</b> —
-  separate them and the pen lifts. Nothing is tracked while your fingers are apart.
-  The same from-scratch model predicts what you draw. <a href="index.html">← Back to mouse demo</a></p>
 
-  <div class="wrap">
-    <div class="card">
-      <h2>Camera</h2>
-      <div class="cambox">
-        <video id="cam" autoplay playsinline></video>
-        <canvas id="overlay" width="640" height="480"></canvas>
+<header class="site">
+  <div class="fluid header-in">
+    <a class="brand" href="index.html"><span class="mark">7</span> DigitNet&nbsp;<span style="color:var(--muted); font-weight:600">from scratch</span></a>
+    <nav class="main">
+      <a class="navlink" href="index.html#demo">Demo</a>
+      <a class="navlink" href="index.html#how">How it works</a>
+      <a class="navlink" href="index.html#results">Results</a>
+      <a class="navlink" href="index.html#team">Team</a>
+      <a class="btn btn-primary btn-small" href="https://github.com/abduIwahid/handwritten-digit-recognition" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="fluid">
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Home</a><span class="sep">›</span>
+    <a href="index.html#demo">Projects</a><span class="sep">›</span>
+    <a href="index.html">Handwritten Digit Recognition</a><span class="sep">›</span>
+    <span class="here">Air Writing</span>
+  </nav>
+
+  <div class="hero">
+    <span class="badge">Bonus feature</span>
+    <h1>Draw in the air.<br><span class="hl">Pinch to write.</span></h1>
+    <p>Your webcam tracks your hand. Pinch your thumb and index finger together and the pen goes down —
+       separate them and it lifts. Nothing is tracked while your fingers are apart.</p>
+  </div>
+
+  <section class="block" style="padding-top:8px">
+    <div class="demo-grid">
+      <div class="card rv">
+        <h3>Camera</h3>
+        <div class="cambox">
+          <video id="cam" autoplay playsinline></video>
+          <canvas id="overlay" width="640" height="480"></canvas>
+        </div>
+        <div class="hint" id="status">Camera not started yet</div>
+        <button class="btn btn-primary" id="start">Start camera</button>
       </div>
-      <div class="hint" id="status">Camera not started yet</div>
-      <button id="start">Start camera</button>
+      <div class="card rv">
+        <h3>Your drawing</h3>
+        <canvas id="draw" width="280" height="280"></canvas>
+        <div class="big" id="big">–</div>
+        <div class="hint" id="conf">Prediction appears here</div>
+        <button class="btn btn-primary" id="clear">Clear canvas</button>
+      </div>
     </div>
-    <div class="card">
-      <h2>Your drawing</h2>
-      <canvas id="draw" width="280" height="280"></canvas>
-      <div class="big" id="big">–</div>
-      <div class="hint" id="conf">Prediction appears here</div>
-      <button id="clear">Clear canvas</button>
+  </section>
+
+  <section class="block">
+    <div class="sec-head rv">
+      <h2>How to write in the air</h2>
+      <p>Three gestures are all you need.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card step rv"><div class="num">1</div><h4>Show your hand</h4>
+        <p>Face your palm to the camera in good light. The green dot appears on your fingertips when your hand is seen.</p></div>
+      <div class="card step rv"><div class="num">2</div><h4>Pinch to draw</h4>
+        <p>Touch your thumb tip to your index fingertip and move — the midpoint of the pinch is the pen, smoothed so your line stays clean.</p></div>
+      <div class="card step rv"><div class="num">3</div><h4>Separate to lift</h4>
+        <p>Open the pinch and drawing stops instantly. Finish the digit and the model's prediction appears on the right.</p></div>
+    </div>
+  </section>
+</div>
+
+<footer class="site">
+  <div class="fluid">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="index.html" style="margin-bottom:12px"><span class="mark">7</span> DigitNet from scratch</a>
+        <p>A neural network written entirely by hand in NumPy for the Programming for AI course project — trained on MNIST, running live in your browser.</p>
+      </div>
+      <div>
+        <h5>Explore</h5>
+        <a href="index.html#demo">Live demo</a>
+        <a href="air.html">Air writing</a>
+        <a href="index.html#network">The network</a>
+        <a href="index.html#results">Results</a>
+      </div>
+      <div>
+        <h5>Project</h5>
+        <a href="https://github.com/abduIwahid/handwritten-digit-recognition" target="_blank" rel="noopener">GitHub repository</a>
+        <a href="index.html#team">Team</a>
+        <a href="index.html#faq">FAQ</a>
+      </div>
+    </div>
+    <div class="wordmark" aria-hidden="true">NEURAL NET</div>
+    <div class="foot-bar">
+      <span>© 2026 Abdul Wahid · Saeed Shah · Adan</span>
+      <span>PAI (AIC270) · COMSATS Attock</span>
     </div>
   </div>
+</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 <script>
+// reveal on scroll
+(() => {
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }), { threshold: 0.12 });
+  document.querySelectorAll('.rv').forEach(el => io.observe(el));
+})();
+
 let W = null, B = null;
 fetch('weights.json').then(r => r.json()).then(j => { W = j.weights; B = j.biases; });
 
@@ -116,13 +249,16 @@ function forward(x) {
   return a;
 }
 
+let lastTop = -1;
 function predict() {
   if (!W) return;
   const inp = toInput(); if (!inp) return;
   const p = forward(inp);
   let top = 0; for (let d = 1; d < 10; d++) if (p[d] > p[top]) top = d;
-  document.getElementById('big').textContent = top;
+  const big = document.getElementById('big');
+  big.textContent = top;
   document.getElementById('conf').textContent = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
+  if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
 }
 
 // ---- pinch-to-draw tracking ----
