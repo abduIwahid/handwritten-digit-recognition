@@ -103,6 +103,17 @@
   .row.top .fill { background: var(--green); }
   .row .p { width: 44px; color: var(--muted); font-weight: 600; }
 
+
+  .row.second .fill { background: #55595f; }
+  .row.second .d, .row.second .p { color: var(--ink); font-weight: 800; }
+  .confuse { min-height: 1.4em; font-weight: 700; color: var(--ink); margin-top: 2px; }
+  .challenge { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: clamp(14px, 3vw, 26px); }
+  .challenge p { color: var(--muted); font-size: .93rem; }
+  .ch-mid { display: flex; align-items: center; gap: 16px; }
+  .ch-target { font-size: 2.4rem; font-weight: 800; line-height: 1; min-width: 52px; text-align: center; }
+  .ch-score { font-weight: 700; color: var(--muted); }
+  .vizwrap canvas { width: 100%; height: auto; display: block; }
+
   /* steps / features */
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2.5vw, 22px); }
   .step .num { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark);
@@ -268,6 +279,11 @@
       <h2>Live demo</h2>
       <p>Draw any digit from 0 to 9. The prediction updates in real time, with the model's confidence for every digit.</p>
     </div>
+    <div class="card challenge rv">
+      <div><h3 style="margin-bottom:4px">Challenge mode</h3><p id="chText">The app names a digit — you draw it. One point for every correct draw.</p></div>
+      <div class="ch-mid"><span class="ch-target" id="chTarget">–</span><span class="ch-score" id="chScore"></span></div>
+      <button class="btn btn-primary btn-small" id="chBtn" style="border-radius:999px">Start challenge</button>
+    </div>
     <div class="demo-grid">
       <div class="card rv">
         <h3>Draw here</h3>
@@ -278,8 +294,13 @@
         <h3>Model prediction</h3>
         <div class="big" id="big">–</div>
         <div class="conf" id="conf">Draw a digit (0–9)</div>
+        <div class="confuse" id="confuse"></div>
         <div class="bars" id="bars"></div>
       </div>
+    </div>
+    <div class="card vizwrap rv" style="margin-top:clamp(14px,3vw,26px)">
+      <h3>Watch the network think — live activations</h3>
+      <canvas id="viz" width="1120" height="250"></canvas>
     </div>
   </section>
 
@@ -467,11 +488,11 @@ function pos(e) {
 }
 function start(e) { drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); }
 function move(e) { if (!drawing) return; const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); predict(); e.preventDefault(); }
-function end() { drawing = false; }
+function end() { if (drawing) { drawing = false; challengeCheck(); } }
 cv.addEventListener('mousedown', start); cv.addEventListener('mousemove', move);
 window.addEventListener('mouseup', end);
 cv.addEventListener('touchstart', start); cv.addEventListener('touchmove', move); cv.addEventListener('touchend', end);
-document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); show(null); };
+document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); show(null); drawViz(null); };
 
 function toInput() {
   const small = document.createElement('canvas'); small.width = 28; small.height = 28;
@@ -491,8 +512,10 @@ function toInput() {
 }
 
 // forward pass: identical maths to src/neural_network.py
+// returns { p: probabilities, acts: [input, hidden1, hidden2, output] }
 function forward(x) {
   let a = Array.from(x);
+  const acts = [a.slice()];
   for (let l = 0; l < W.length; l++) {
     const w = W[l], b = B[l], out = new Array(b.length).fill(0);
     for (let j = 0; j < b.length; j++) {
@@ -508,22 +531,76 @@ function forward(x) {
       for (let j = 0; j < out.length; j++) out[j] = Math.max(0, out[j]);
     }
     a = out;
+    acts.push(a.slice());
   }
-  return a;
+  return { p: a, acts };
 }
+
+
+// ---------- live neuron visualisation ----------
+const viz = document.getElementById('viz'), vctx = viz.getContext('2d');
+function layerDots(actsArr, x0, cols, rows, cell, maxR) {
+  const m = Math.max(...actsArr, 0.0001);
+  actsArr.forEach((v, i) => {
+    const cxp = x0 + (i % cols) * cell + cell / 2, cyp = 34 + Math.floor(i / cols) * cell + cell / 2;
+    const t = Math.min(1, v / m);
+    vctx.beginPath();
+    vctx.arc(cxp, cyp, 1.5 + maxR * t, 0, Math.PI * 2);
+    vctx.fillStyle = `rgba(20,24,29,${0.07 + 0.93 * t})`;
+    vctx.fill();
+  });
+}
+function drawViz(acts) {
+  vctx.clearRect(0, 0, viz.width, viz.height);
+  vctx.fillStyle = '#5a6068'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.textAlign = 'center';
+  if (!acts) acts = [new Array(784).fill(0), new Array(128).fill(0), new Array(64).fill(0), new Array(10).fill(0)];
+  // input as the 28x28 image itself
+  for (let i = 0; i < 784; i++) {
+    const v = acts[0][i];
+    vctx.fillStyle = `rgba(20,24,29,${0.05 + 0.95 * v})`;
+    vctx.fillRect(30 + (i % 28) * 6, 30 + Math.floor(i / 28) * 6, 5, 5);
+  }
+  vctx.fillStyle = '#5a6068'; vctx.fillText('INPUT · 784', 114, 224);
+  layerDots(acts[1], 300, 16, 8, 13, 3.6); vctx.fillText('HIDDEN · 128', 404, 224);
+  layerDots(acts[2], 580, 8, 8, 16, 4.6); vctx.fillText('HIDDEN · 64', 644, 224);
+  // output: 10 dots with digit labels
+  let top = 0; for (let d = 1; d < 10; d++) if (acts[3][d] > acts[3][top]) top = d;
+  for (let d = 0; d < 10; d++) {
+    const y = 40 + d * 19, p = acts[3][d];
+    vctx.beginPath(); vctx.arc(880, y, 3 + 6 * p, 0, Math.PI * 2);
+    vctx.fillStyle = d === top && p > 0 ? '#14181d' : `rgba(20,24,29,${0.10 + 0.5 * p})`;
+    vctx.fill();
+    vctx.fillStyle = d === top && p > 0 ? '#14181d' : '#5a6068';
+    vctx.font = (d === top && p > 0 ? '800' : '600') + ' 14px "Plus Jakarta Sans", sans-serif';
+    vctx.textAlign = 'left'; vctx.fillText(d + '  ' + (p * 100).toFixed(0) + '%', 900, y + 5);
+    vctx.textAlign = 'center'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.fillStyle = '#5a6068';
+  }
+  vctx.fillText('OUTPUT · 10', 905, 224);
+  // arrows between layers
+  vctx.fillStyle = '#14181d'; vctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+  vctx.fillText('→', 250, 122); vctx.fillText('→', 535, 122); vctx.fillText('→', 790, 122);
+}
+drawViz(null);
 
 let lastTop = -1;
 function show(probs) {
   const big = document.getElementById('big'), conf = document.getElementById('conf');
-  if (!probs) { big.textContent = '–'; conf.textContent = 'Draw a digit (0–9)'; lastTop = -1; }
-  let top = -1;
+  const confuseEl = document.getElementById('confuse');
+  if (!probs) { big.textContent = '–'; conf.textContent = 'Draw a digit (0–9)'; lastTop = -1; confuseEl.textContent = ''; }
+  let top = -1, second = -1;
   for (let d = 0; d < 10; d++) {
     const row = document.getElementById('row' + d);
     const p = probs ? probs[d] : 0;
     row.querySelector('.fill').style.width = (p * 100).toFixed(1) + '%';
     row.querySelector('.p').textContent = (p * 100).toFixed(0) + '%';
-    row.classList.remove('top');
-    if (probs && (top < 0 || p > probs[top])) top = d;
+    row.classList.remove('top'); row.classList.remove('second');
+    if (probs && (top < 0 || p > probs[top])) { second = top; top = d; }
+    else if (probs && (second < 0 || p > probs[second])) second = d;
+  }
+  if (probs && top >= 0 && second >= 0) {
+    document.getElementById('row' + second).classList.add('second');
+    confuseEl.textContent = (probs[top] - probs[second] < 0.25)
+      ? `Close call — could be ${top} or ${second}. These two look alike.` : '';
   }
   if (probs && top >= 0) {
     document.getElementById('row' + top).classList.add('top');
@@ -536,8 +613,40 @@ function show(probs) {
 function predict() {
   if (!W) return;
   const inp = toInput();
-  if (!inp) { show(null); return; }
-  show(forward(inp));
+  if (!inp) { show(null); drawViz(null); return; }
+  const r = forward(inp);
+  show(r.p); drawViz(r.acts);
+}
+
+
+// ---------- challenge mode ----------
+const ch = { on: false, target: null, score: 0, total: 0, busy: false };
+const chBtn = document.getElementById('chBtn'), chTarget = document.getElementById('chTarget'),
+      chText = document.getElementById('chText'), chScore = document.getElementById('chScore');
+function newTarget() {
+  let t; do { t = Math.floor(Math.random() * 10); } while (t === ch.target);
+  ch.target = t; chTarget.textContent = t;
+  chText.textContent = 'Draw a ' + t + ' on the canvas.';
+}
+chBtn.onclick = () => {
+  ch.on = !ch.on;
+  if (ch.on) { ch.score = 0; ch.total = 0; chScore.textContent = 'Score: 0 / 0'; chBtn.textContent = 'Stop challenge'; newTarget(); document.getElementById('demo').scrollIntoView({ behavior: 'smooth' }); }
+  else { chBtn.textContent = 'Start challenge'; chTarget.textContent = '–'; chScore.textContent = ''; chText.textContent = 'The app names a digit — you draw it. One point for every correct draw.'; }
+};
+function challengeCheck() {
+  if (!ch.on || ch.busy || !W) return;
+  const inp = toInput(); if (!inp) return;
+  const r = forward(inp);
+  let top = 0; for (let d = 1; d < 10; d++) if (r.p[d] > r.p[top]) top = d;
+  ch.total++;
+  if (top === ch.target && r.p[top] >= 0.5) {
+    ch.score++; ch.busy = true;
+    chText.textContent = 'Correct — that was a ' + ch.target + '. Next one…';
+    setTimeout(() => { newTarget(); ch.busy = false; }, 1100);
+  } else {
+    chText.textContent = 'That looked like a ' + top + ' — try drawing the ' + ch.target + ' again.';
+  }
+  chScore.textContent = 'Score: ' + ch.score + ' / ' + ch.total;
 }
 
 // automated check: open index.html?test=7 (also 3 or 8) to draw a preset digit

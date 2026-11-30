@@ -67,6 +67,8 @@
   .modelview span { display: block; font-size: .78rem; color: var(--muted); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-top: 8px; }
 
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2.5vw, 22px); }
+  .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: clamp(12px, 2vw, 20px); }
+  .vizwrap canvas { width: 100%; height: auto; display: block; }
   .step .num { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--ink);
                display: grid; place-items: center; font-weight: 800; margin-bottom: 12px; }
   .step h4 { font-size: 1.02rem; font-weight: 700; margin-bottom: 6px; }
@@ -156,20 +158,28 @@
         <button class="btn btn-primary" id="clear">Clear (or make a fist)</button>
       </div>
     </div>
+    <div class="card vizwrap rv" style="margin-top:clamp(14px,3vw,26px)">
+      <h3>Watch the network think — live activations</h3>
+      <canvas id="viz" width="1120" height="250"></canvas>
+    </div>
   </section>
 
   <section class="block">
     <div class="sec-head rv">
-      <h2>Three gestures, that is all</h2>
+      <h2>Five gestures, that is all</h2>
       <p>Everything happens on the camera view itself.</p>
     </div>
-    <div class="grid-3">
+    <div class="grid-5">
       <div class="card step rv"><div class="num">1</div><h4>Pinch to draw</h4>
-        <p>Touch your thumb tip to your index fingertip. The pen goes down and your line appears on the camera, following the pinch point.</p></div>
+        <p>Touch thumb tip to index fingertip — the pen goes down and your line appears on the camera.</p></div>
       <div class="card step rv"><div class="num">2</div><h4>Separate to lift</h4>
-        <p>Open the pinch and drawing stops instantly — move your hand freely, nothing is tracked until you pinch again.</p></div>
-      <div class="card step rv"><div class="num">3</div><h4>Fist to clear</h4>
-        <p>Close your hand into a fist and hold it for a moment. The whole drawing wipes clean — no button needed.</p></div>
+        <p>Open the pinch and drawing stops instantly. Nothing is tracked until you pinch again.</p></div>
+      <div class="card step rv"><div class="num">3</div><h4>Peace to undo</h4>
+        <p>Hold up two fingers (index and middle) for a moment — the last stroke disappears.</p></div>
+      <div class="card step rv"><div class="num">4</div><h4>Palm to lock</h4>
+        <p>Show an open palm and hold it — the prediction freezes. Show it again to unlock.</p></div>
+      <div class="card step rv"><div class="num">5</div><h4>Fist to clear</h4>
+        <p>Close your hand into a fist and hold it — the whole drawing wipes clean.</p></div>
     </div>
   </section>
 </div>
@@ -227,7 +237,7 @@ function clearAll(msg) {
   ctx.clearRect(0, 0, 280, 280);
   document.getElementById('big').textContent = '–';
   document.getElementById('conf').textContent = 'Prediction appears here';
-  lastTop = -1;
+  lastTop = -1; locked = false; drawViz(null);
   if (msg) { status.textContent = msg; status.classList.add('on'); }
 }
 document.getElementById('clear').onclick = () => clearAll('Cleared');
@@ -250,6 +260,7 @@ function toInput() {
 
 function forward(x) {
   let a = Array.from(x);
+  const acts = [a.slice()];
   for (let l = 0; l < W.length; l++) {
     const w = W[l], b = B[l], out = new Array(b.length).fill(0);
     for (let j = 0; j < b.length; j++) { let s = b[j]; for (let i = 0; i < a.length; i++) s += a[i] * w[i][j]; out[j] = s; }
@@ -259,19 +270,70 @@ function forward(x) {
       for (let j = 0; j < out.length; j++) out[j] /= tot;
     } else for (let j = 0; j < out.length; j++) out[j] = Math.max(0, out[j]);
     a = out;
+    acts.push(a.slice());
   }
-  return a;
+  return { p: a, acts };
 }
 
+
+// ---------- live neuron visualisation ----------
+const viz = document.getElementById('viz'), vctx = viz.getContext('2d');
+function layerDots(actsArr, x0, cols, rows, cell, maxR) {
+  const m = Math.max(...actsArr, 0.0001);
+  actsArr.forEach((v, i) => {
+    const cxp = x0 + (i % cols) * cell + cell / 2, cyp = 34 + Math.floor(i / cols) * cell + cell / 2;
+    const t = Math.min(1, v / m);
+    vctx.beginPath();
+    vctx.arc(cxp, cyp, 1.5 + maxR * t, 0, Math.PI * 2);
+    vctx.fillStyle = `rgba(20,24,29,${0.07 + 0.93 * t})`;
+    vctx.fill();
+  });
+}
+function drawViz(acts) {
+  vctx.clearRect(0, 0, viz.width, viz.height);
+  vctx.fillStyle = '#5a6068'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.textAlign = 'center';
+  if (!acts) acts = [new Array(784).fill(0), new Array(128).fill(0), new Array(64).fill(0), new Array(10).fill(0)];
+  for (let i = 0; i < 784; i++) {
+    const v = acts[0][i];
+    vctx.fillStyle = `rgba(20,24,29,${0.05 + 0.95 * v})`;
+    vctx.fillRect(30 + (i % 28) * 6, 30 + Math.floor(i / 28) * 6, 5, 5);
+  }
+  vctx.fillStyle = '#5a6068'; vctx.fillText('INPUT · 784', 114, 224);
+  layerDots(acts[1], 300, 16, 8, 13, 3.6); vctx.fillText('HIDDEN · 128', 404, 224);
+  layerDots(acts[2], 580, 8, 8, 16, 4.6); vctx.fillText('HIDDEN · 64', 644, 224);
+  let top = 0; for (let d = 1; d < 10; d++) if (acts[3][d] > acts[3][top]) top = d;
+  for (let d = 0; d < 10; d++) {
+    const y = 40 + d * 19, p = acts[3][d];
+    vctx.beginPath(); vctx.arc(880, y, 3 + 6 * p, 0, Math.PI * 2);
+    vctx.fillStyle = d === top && p > 0 ? '#14181d' : `rgba(20,24,29,${0.10 + 0.5 * p})`;
+    vctx.fill();
+    vctx.fillStyle = d === top && p > 0 ? '#14181d' : '#5a6068';
+    vctx.font = (d === top && p > 0 ? '800' : '600') + ' 14px "Plus Jakarta Sans", sans-serif';
+    vctx.textAlign = 'left'; vctx.fillText(d + '  ' + (p * 100).toFixed(0) + '%', 900, y + 5);
+    vctx.textAlign = 'center'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.fillStyle = '#5a6068';
+  }
+  vctx.fillText('OUTPUT · 10', 905, 224);
+  vctx.fillStyle = '#14181d'; vctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+  vctx.fillText('\u2192', 250, 122); vctx.fillText('\u2192', 535, 122); vctx.fillText('\u2192', 790, 122);
+}
+drawViz(null);
+
 let lastTop = -1;
+let locked = false;
 function predict() {
-  if (!W) return;
+  if (!W || locked) return;
   const inp = toInput(); if (!inp) return;
-  const p = forward(inp);
-  let top = 0; for (let d = 1; d < 10; d++) if (p[d] > p[top]) top = d;
+  const r = forward(inp);
+  const p = r.p;
+  let top = 0, second = -1;
+  for (let d = 1; d < 10; d++) if (p[d] > p[top]) top = d;
+  for (let d = 0; d < 10; d++) if (d !== top && (second < 0 || p[d] > p[second])) second = d;
   const big = document.getElementById('big');
   big.textContent = top;
-  document.getElementById('conf').textContent = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
+  let msg = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
+  if (p[top] - p[second] < 0.25) msg += ' · close call with ' + second;
+  document.getElementById('conf').textContent = msg;
+  drawViz(r.acts);
   if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
 }
 
@@ -280,10 +342,33 @@ function predict() {
 // FIST (all four fingers folded) held briefly = clear everything.
 const PINCH_ON = 0.045, PINCH_OFF = 0.065;
 let penDown = false, smooth = null, lastMid = null;
-let strokes = [], current = null;         // overlay-space strokes (640x480)
+let strokes = [], current = null;         // strokes: { ov: camera-space pts, md: model-space pts }
 let fistFrames = 0, fistLatched = false;
 
 function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+
+function fingerStates(lm) {
+  const wrist = lm[0];
+  const F = [[8, 6], [12, 10], [16, 14], [20, 18]];
+  return F.map(([tip, pip]) => dist(lm[tip], wrist) / Math.max(dist(lm[pip], wrist), 0.0001));  // >1 extended, <1 folded
+}
+function isPeace(lm) { const f = fingerStates(lm); return f[0] > 1.12 && f[1] > 1.12 && f[2] < 1.05 && f[3] < 1.05; }
+function isPalm(lm) { const f = fingerStates(lm); return f.every(v => v > 1.15); }
+function redrawModel() {
+  ctx.clearRect(0, 0, 280, 280);
+  for (const st of strokes) {
+    const pts = st.md;
+    if (pts.length < 2) continue;
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+    }
+    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    ctx.stroke();
+  }
+}
+let peaceFrames = 0, peaceLatched = false, palmFrames = 0, palmLatched = false;
 
 function isFist(lm) {
   const wrist = lm[0];
@@ -310,8 +395,8 @@ function renderOverlay(marker) {
   octx.strokeStyle = '#ffffff';
   octx.lineWidth = 9; octx.lineCap = 'round'; octx.lineJoin = 'round';
   octx.shadowColor = 'rgba(0,0,0,.45)'; octx.shadowBlur = 6;
-  for (const st of strokes) drawStrokePath(octx, st);
-  if (current) drawStrokePath(octx, current);
+  for (const st of strokes) drawStrokePath(octx, st.ov);
+  if (current) drawStrokePath(octx, current.ov);
   octx.shadowBlur = 0;
   if (marker) {
     octx.beginPath();
@@ -351,12 +436,53 @@ document.getElementById('start').onclick = () => {
     }
     fistFrames = 0; fistLatched = false;
 
+    // --- open palm = lock / unlock the prediction (hold ~0.4s) ---
+    if (isPalm(lm)) {
+      penDown = false; smooth = null; lastMid = null;
+      palmFrames++;
+      renderOverlay(null);
+      if (palmFrames >= 12 && !palmLatched) {
+        palmLatched = true;
+        locked = !locked;
+        if (locked) {
+          const b = document.getElementById('big').textContent;
+          document.getElementById('conf').textContent = b === '–' ? 'Locked — draw something first, then lock it' : 'Locked: ' + b + ' — open palm again to unlock';
+          if (b === '–') locked = false;
+        } else {
+          status.textContent = 'Unlocked — prediction live again'; status.classList.remove('on');
+          predict();
+        }
+        if (locked) { status.textContent = 'Prediction locked'; status.classList.add('on'); }
+      } else if (!palmLatched) { status.textContent = locked ? 'Palm… hold to unlock' : 'Palm… hold to lock'; status.classList.remove('on'); }
+      return;
+    }
+    palmFrames = 0; palmLatched = false;
+
+    // --- peace sign = undo last stroke (hold ~0.3s) ---
+    if (isPeace(lm)) {
+      penDown = false; smooth = null; lastMid = null;
+      peaceFrames++;
+      renderOverlay(null);
+      if (peaceFrames >= 8 && !peaceLatched) {
+        peaceLatched = true;
+        if (strokes.length) {
+          strokes.pop();
+          redrawModel(); renderOverlay(null);
+          if (strokes.length) predict();
+          else { document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; lastTop = -1; drawViz(null); }
+          status.textContent = 'Peace — last stroke removed'; status.classList.remove('on');
+        } else { status.textContent = 'Nothing to undo'; status.classList.remove('on'); }
+      } else if (!peaceLatched) { status.textContent = 'Peace… hold to undo'; status.classList.remove('on'); }
+      return;
+    }
+    peaceFrames = 0; peaceLatched = false;
+
     // --- pinch = draw ---
     const d = dist(lm[4], lm[8]);
-    if (!penDown && d < PINCH_ON) { penDown = true; current = []; }
+    if (!penDown && d < PINCH_ON) { penDown = true; current = { ov: [], md: [] }; }
     else if (penDown && d > PINCH_OFF) {
       penDown = false;
-      if (current && current.length > 1) strokes.push(current);
+      if (current && current.ov.length > 1) strokes.push(current);
       current = null;
     }
 
@@ -376,12 +502,13 @@ document.getElementById('start').onclick = () => {
     const speed = Math.hypot(mx - smooth.x, my - smooth.y);
     const alpha = Math.min(0.85, 0.3 + speed * 2.2);
     smooth = { x: smooth.x + alpha * (mx - smooth.x), y: smooth.y + alpha * (my - smooth.y) };
-    current.push({ x: smooth.x * 640, y: smooth.y * 480 });
+    current.ov.push({ x: smooth.x * 640, y: smooth.y * 480 });
     renderOverlay(marker);
 
     // model point (central 70% of the frame -> 280x280 model canvas)
     const nx = Math.min(1, Math.max(0, (smooth.x - 0.15) / 0.7)) * 280;
     const ny = Math.min(1, Math.max(0, (smooth.y - 0.15) / 0.7)) * 280;
+    current.md.push({ x: nx, y: ny });
     if (!lastMid) { ctx.beginPath(); ctx.moveTo(nx, ny); lastMid = { x: nx, y: ny }; return; }
     const mid = { x: (nx + lastMid.x) / 2, y: (ny + lastMid.y) / 2 };
     ctx.quadraticCurveTo(lastMid.x, lastMid.y, mid.x, mid.y);
