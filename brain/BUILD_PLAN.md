@@ -35,3 +35,7 @@
 - Data augmentation in train.py (shift/rotate/scale, dataset 55k -> 165k): test accuracy 97.87% -> **98.55%**, val 98.84%
 - Demo preprocessing upgraded to true MNIST normalisation (bbox crop -> 20x20 fit -> centre of mass): simulated hand-drawn accuracy 66.1% (v1 path) -> 98.7% (v2 model + v2 preprocessing)
 - Per-digit v2: best 1 = 99.65%, worst 9 = 97.13% (top confusions 9->7, 9->4)
+
+## Theme + domain final (30 Nov 2026, Wadi's pick)
+- Theme: **Bento Grid** chosen from 3 previews (Swiss / Bento / Neo-Brutalism) — grey backdrop #e9eaed, borderless rounded cards (26px), black span-2 accuracy tile; applied to index + air pages.
+- Domain: project renamed to **digitnet**; short domain **drawdigits.vercel.app** is the only public link. Old handwritten-digit-recognition-nine-iota.vercel.app alias DELETED on Wadi's order (30 Nov).

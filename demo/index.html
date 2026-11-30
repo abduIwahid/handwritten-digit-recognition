@@ -207,6 +207,28 @@
   .rv.in { opacity: 1; transform: none; }
 
   /* ---------- responsive: media queries ---------- */
+/* ---------- bento grid theme (Wadi's pick, 30 Nov) ---------- */
+  body { background: #e9eaed; }
+  header.site { border-bottom: none; }
+  .card, .challenge { border: none; border-radius: 26px; box-shadow: 0 2px 14px rgba(16,24,40,.06); }
+  .stat { border: none; border-radius: 22px; box-shadow: 0 2px 14px rgba(16,24,40,.05); }
+  .stats .stat:first-child { grid-column: span 2; background: #14181d; }
+  .stats .stat:first-child b { color: #fff; }
+  .stats .stat:first-child span { color: #c9ccd1; }
+  .demo-grid { grid-template-columns: 1.3fr .7fr; }
+  .btn { border-radius: 16px; }
+  .badge { background: #fff; }
+  canvas#draw { border-radius: 18px; }
+  .qa { border: none; border-radius: 20px; box-shadow: 0 2px 14px rgba(16,24,40,.05); }
+  .layer { border: none; border-radius: 20px; background: #fff; box-shadow: 0 2px 14px rgba(16,24,40,.06); }
+  .layer.hot { background: #14181d; color: #fff; }
+  .layer.hot span { color: #c9ccd1; }
+  .airband, .cta-band { border-radius: 26px; }
+  .marquee { border: none; background: transparent; }
+  .avatar { background: #14181d; }
+  @media (max-width: 860px) { .demo-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) { .stats .stat:first-child { grid-column: auto; } }
+
   @media (max-width: 1024px) {
     .stats { grid-template-columns: repeat(2, 1fr); }
     .grid-3, .results-grid { grid-template-columns: repeat(2, 1fr); }
