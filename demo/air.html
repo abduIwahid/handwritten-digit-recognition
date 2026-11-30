@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Air Writing — Handwritten Digit Recognition</title>
-<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Pinch thumb and index finger to draw — the from-scratch NumPy network predicts.">
+<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Pinch to draw right on the camera view, make a fist to clear. The from-scratch NumPy network predicts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
     --accent: #14181d; --accent-dark: #000000; --accent-soft: #edeef0;
     --ink: #101828; --muted: #5a6068; --line: #e2e3e6; --card: #ffffff; --bg: #f5f5f6;
-    --green: #14181d; --radius: 18px; --header-h: 64px;
+    --radius: 18px; --header-h: 64px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
@@ -31,8 +31,6 @@
   .btn:active { transform: scale(.97); }
   .btn-primary { background: var(--accent); color: #fff; }
   .btn-primary:hover { background: var(--accent-dark); }
-  .btn-ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
-  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
   .btn-small { min-height: 42px; padding: 9px 18px; font-size: .9rem; border-radius: 12px; }
 
   .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 18px; font-size: .86rem; color: var(--muted); }
@@ -42,11 +40,10 @@
   .crumbs .here { color: var(--ink); font-weight: 700; }
 
   .hero { text-align: center; padding: clamp(32px, 6vw, 60px) 0 clamp(22px, 4vw, 40px); }
-  .badge { display: inline-block; background: var(--accent-soft); color: var(--accent-dark); font-weight: 700;
+  .badge { display: inline-block; background: var(--accent-soft); color: var(--ink); font-weight: 700;
            font-size: .78rem; letter-spacing: .05em; padding: 7px 15px; border-radius: 999px; text-transform: uppercase; }
   .hero h1 { font-size: clamp(1.9rem, 5.4vw, 3.1rem); font-weight: 800; line-height: 1.12; letter-spacing: -.015em; margin-top: 16px; }
-  .hero h1 .hl { color: var(--accent); }
-  .hero p { color: var(--muted); font-size: clamp(.98rem, 2.4vw, 1.1rem); max-width: 640px; margin: 14px auto 0; }
+  .hero p { color: var(--muted); font-size: clamp(.98rem, 2.4vw, 1.1rem); max-width: 660px; margin: 14px auto 0; }
 
   section.block { padding: clamp(36px, 6vw, 64px) 0 0; }
   .sec-head { text-align: center; max-width: 640px; margin: 0 auto clamp(22px, 4vw, 36px); }
@@ -55,20 +52,22 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(16,24,40,.05); padding: clamp(18px, 3vw, 26px); }
   .card h3 { font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
 
-  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 3vw, 26px); align-items: start; }
+  .demo-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(14px, 3vw, 26px); align-items: start; }
   .cambox { position: relative; width: 100%; }
   video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #0a0a0b; display: block; aspect-ratio: 4/3; object-fit: cover; }
   canvas#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  canvas#draw { background: #0a0a0b; border-radius: 12px; width: 100%; aspect-ratio: 1; display: block; }
-  .big { font-size: clamp(3.6rem, 11vw, 5rem); font-weight: 800; line-height: 1.05; color: var(--accent); text-align: center; margin-top: 12px; }
+  .big { font-size: clamp(3.6rem, 11vw, 5rem); font-weight: 800; line-height: 1.05; color: var(--accent); text-align: center; margin-top: 6px; }
   .big.pop { animation: pop .28s ease; }
   @keyframes pop { 40% { transform: scale(1.12); } }
   .hint { color: var(--muted); font-size: .9rem; font-weight: 600; margin-top: 12px; min-height: 1.4em; text-align: center; }
-  .hint.on { color: var(--green); }
+  .hint.on { color: var(--ink); }
   .card .btn { width: 100%; margin-top: 14px; border-radius: 12px; }
+  .modelview { text-align: center; margin-top: 18px; }
+  .modelview canvas { width: 132px; height: 132px; border-radius: 10px; background: #0a0a0b; }
+  .modelview span { display: block; font-size: .78rem; color: var(--muted); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-top: 8px; }
 
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2.5vw, 22px); }
-  .step .num { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-dark);
+  .step .num { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--ink);
                display: grid; place-items: center; font-weight: 800; margin-bottom: 12px; }
   .step h4 { font-size: 1.02rem; font-weight: 700; margin-bottom: 6px; }
   .step p { color: var(--muted); font-size: .93rem; }
@@ -94,7 +93,10 @@
     nav.main a.navlink { display: none; }
     .grid-3 { grid-template-columns: 1fr; }
   }
-  @media (max-width: 620px) { .foot-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 620px) {
+    .foot-grid { grid-template-columns: 1fr; }
+    .brand .sub { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .rv { opacity: 1; transform: none; transition: none; }
@@ -127,15 +129,15 @@
 
   <div class="hero">
     <span class="badge">Bonus feature</span>
-    <h1>Draw in the air.<br><span class="hl">Pinch to write.</span></h1>
-    <p>Your webcam tracks your hand. Pinch your thumb and index finger together and the pen goes down —
-       separate them and it lifts. Nothing is tracked while your fingers are apart.</p>
+    <h1>Draw in the air —<br>the line stays on camera.</h1>
+    <p>Pinch your thumb and index finger together and your line is drawn right on the camera view, following your hand.
+       Separate your fingers to lift the pen. Make a fist to wipe everything clean.</p>
   </div>
 
   <section class="block" style="padding-top:8px">
     <div class="demo-grid">
       <div class="card rv">
-        <h3>Camera</h3>
+        <h3>Camera — draw here</h3>
         <div class="cambox">
           <video id="cam" autoplay playsinline></video>
           <canvas id="overlay" width="640" height="480"></canvas>
@@ -144,27 +146,30 @@
         <button class="btn btn-primary" id="start">Start camera</button>
       </div>
       <div class="card rv">
-        <h3>Your drawing</h3>
-        <canvas id="draw" width="280" height="280"></canvas>
+        <h3>Model prediction</h3>
         <div class="big" id="big">–</div>
         <div class="hint" id="conf">Prediction appears here</div>
-        <button class="btn btn-primary" id="clear">Clear canvas</button>
+        <div class="modelview">
+          <canvas id="draw" width="280" height="280"></canvas>
+          <span>What the model sees</span>
+        </div>
+        <button class="btn btn-primary" id="clear">Clear (or make a fist)</button>
       </div>
     </div>
   </section>
 
   <section class="block">
     <div class="sec-head rv">
-      <h2>How to write in the air</h2>
-      <p>Three gestures are all you need.</p>
+      <h2>Three gestures, that is all</h2>
+      <p>Everything happens on the camera view itself.</p>
     </div>
     <div class="grid-3">
-      <div class="card step rv"><div class="num">1</div><h4>Show your hand</h4>
-        <p>Face your palm to the camera in good light. The green dot appears on your fingertips when your hand is seen.</p></div>
-      <div class="card step rv"><div class="num">2</div><h4>Pinch to draw</h4>
-        <p>Touch your thumb tip to your index fingertip and move — the midpoint of the pinch is the pen, smoothed so your line stays clean.</p></div>
-      <div class="card step rv"><div class="num">3</div><h4>Separate to lift</h4>
-        <p>Open the pinch and drawing stops instantly. Finish the digit and the model's prediction appears on the right.</p></div>
+      <div class="card step rv"><div class="num">1</div><h4>Pinch to draw</h4>
+        <p>Touch your thumb tip to your index fingertip. The pen goes down and your line appears on the camera, following the pinch point.</p></div>
+      <div class="card step rv"><div class="num">2</div><h4>Separate to lift</h4>
+        <p>Open the pinch and drawing stops instantly — move your hand freely, nothing is tracked until you pinch again.</p></div>
+      <div class="card step rv"><div class="num">3</div><h4>Fist to clear</h4>
+        <p>Close your hand into a fist and hold it for a moment. The whole drawing wipes clean — no button needed.</p></div>
     </div>
   </section>
 </div>
@@ -212,11 +217,20 @@
 let W = null, B = null;
 fetch('weights.json').then(r => r.json()).then(j => { W = j.weights; B = j.biases; });
 
+// hidden model canvas (280x280) — the small "what the model sees" thumbnail
 const cv = document.getElementById('draw'), ctx = cv.getContext('2d');
 ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff';
 const overlay = document.getElementById('overlay'), octx = overlay.getContext('2d');
 
-document.getElementById('clear').onclick = () => { ctx.clearRect(0, 0, 280, 280); document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; };
+function clearAll(msg) {
+  strokes = []; current = null;
+  ctx.clearRect(0, 0, 280, 280);
+  document.getElementById('big').textContent = '–';
+  document.getElementById('conf').textContent = 'Prediction appears here';
+  lastTop = -1;
+  if (msg) { status.textContent = msg; status.classList.add('on'); }
+}
+document.getElementById('clear').onclick = () => clearAll('Cleared');
 
 function toInput() {
   const small = document.createElement('canvas'); small.width = 28; small.height = 28;
@@ -261,14 +275,52 @@ function predict() {
   if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
 }
 
-// ---- pinch-to-draw tracking ----
-// Pen is DOWN only while thumb tip (4) and index tip (8) are pinched together.
-// Pen point = midpoint of the two fingertips (much steadier than one fingertip).
-// An exponential smoother + quadratic curves remove hand jitter.
-const PINCH_ON = 0.045, PINCH_OFF = 0.065;   // hysteresis so the pen does not flicker
+// ---- gestures ----
+// PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
+// FIST (all four fingers folded) held briefly = clear everything.
+const PINCH_ON = 0.045, PINCH_OFF = 0.065;
 let penDown = false, smooth = null, lastMid = null;
+let strokes = [], current = null;         // overlay-space strokes (640x480)
+let fistFrames = 0, fistLatched = false;
 
 function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+
+function isFist(lm) {
+  const wrist = lm[0];
+  const fingers = [[8, 6], [12, 10], [16, 14], [20, 18]];  // [tip, pip]
+  let folded = 0;
+  for (const [tip, pip] of fingers) if (dist(lm[tip], wrist) < dist(lm[pip], wrist) * 1.08) folded++;
+  return folded >= 4;
+}
+
+function drawStrokePath(c, pts) {
+  if (pts.length < 2) return;
+  c.beginPath();
+  c.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+    c.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+  c.stroke();
+}
+
+function renderOverlay(marker) {
+  octx.clearRect(0, 0, 640, 480);
+  octx.strokeStyle = '#ffffff';
+  octx.lineWidth = 9; octx.lineCap = 'round'; octx.lineJoin = 'round';
+  octx.shadowColor = 'rgba(0,0,0,.45)'; octx.shadowBlur = 6;
+  for (const st of strokes) drawStrokePath(octx, st);
+  if (current) drawStrokePath(octx, current);
+  octx.shadowBlur = 0;
+  if (marker) {
+    octx.beginPath();
+    octx.arc(marker.x, marker.y, penDown ? 13 : 8, 0, Math.PI * 2);
+    octx.fillStyle = penDown ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.45)';
+    octx.fill();
+    octx.lineWidth = 2; octx.strokeStyle = 'rgba(0,0,0,.5)'; octx.stroke();
+  }
+}
 
 const video = document.getElementById('cam');
 const status = document.getElementById('status');
@@ -276,46 +328,65 @@ document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
   hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
   hands.onResults(res => {
-    octx.clearRect(0, 0, 640, 480);
     if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
-      penDown = false; smooth = null; lastMid = null;
+      penDown = false; smooth = null; lastMid = null; fistFrames = 0;
+      renderOverlay(null);
       status.textContent = 'No hand seen'; status.classList.remove('on');
       return;
     }
     const lm = res.multiHandLandmarks[0];
+
+    // --- fist = clear (hold ~0.35s, triggers once until the hand opens) ---
+    if (isFist(lm)) {
+      penDown = false; smooth = null; lastMid = null;
+      fistFrames++;
+      renderOverlay(null);
+      if (fistFrames >= 10 && !fistLatched) {
+        fistLatched = true;
+        clearAll('Fist — cleared. Open your hand to draw again');
+      } else if (!fistLatched) {
+        status.textContent = 'Fist… hold to clear'; status.classList.remove('on');
+      }
+      return;
+    }
+    fistFrames = 0; fistLatched = false;
+
+    // --- pinch = draw ---
     const d = dist(lm[4], lm[8]);
-    if (!penDown && d < PINCH_ON) penDown = true;
-    else if (penDown && d > PINCH_OFF) penDown = false;
+    if (!penDown && d < PINCH_ON) { penDown = true; current = []; }
+    else if (penDown && d > PINCH_OFF) {
+      penDown = false;
+      if (current && current.length > 1) strokes.push(current);
+      current = null;
+    }
 
-    // pen point: midpoint of thumb tip + index tip, mirrored to match the video
-    const mx = 1 - (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;
-
-    // marker on the camera view: green = drawing, grey = pen up
-    octx.beginPath();
-    octx.arc(mx * 640, my * 480, penDown ? 14 : 9, 0, Math.PI * 2);
-    octx.fillStyle = penDown ? 'rgba(20,24,29,.9)' : 'rgba(110,114,120,.55)';
-    octx.fill();
+    const mx = 1 - (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;  // mirrored midpoint
+    const marker = { x: mx * 640, y: my * 480 };
 
     if (!penDown) {
       smooth = null; lastMid = null;
+      renderOverlay(marker);
       status.textContent = 'Pen up — pinch thumb + index together to draw'; status.classList.remove('on');
       return;
     }
-    status.textContent = 'Drawing…'; status.classList.add('on');
+    status.textContent = 'Drawing on camera…'; status.classList.add('on');
 
-    // use the central 70% of the camera view for the canvas: finer control, less edge error
-    const nx = Math.min(1, Math.max(0, (mx - 0.15) / 0.7)) * 280;
-    const ny = Math.min(1, Math.max(0, (my - 0.15) / 0.7)) * 280;
+    // overlay point (camera space) — the visible line
+    if (!smooth) smooth = { x: mx, y: my };
+    const speed = Math.hypot(mx - smooth.x, my - smooth.y);
+    const alpha = Math.min(0.85, 0.3 + speed * 2.2);
+    smooth = { x: smooth.x + alpha * (mx - smooth.x), y: smooth.y + alpha * (my - smooth.y) };
+    current.push({ x: smooth.x * 640, y: smooth.y * 480 });
+    renderOverlay(marker);
 
-    if (!smooth) { smooth = { x: nx, y: ny }; ctx.beginPath(); ctx.moveTo(nx, ny); lastMid = { x: nx, y: ny }; return; }
-    // exponential smoothing kills jitter; faster hand movement follows more closely
-    const speed = Math.hypot(nx - smooth.x, ny - smooth.y);
-    const alpha = Math.min(0.85, 0.3 + speed / 120);
-    smooth = { x: smooth.x + alpha * (nx - smooth.x), y: smooth.y + alpha * (ny - smooth.y) };
-    const mid = { x: (smooth.x + lastMid.x) / 2, y: (smooth.y + lastMid.y) / 2 };
+    // model point (central 70% of the frame -> 280x280 model canvas)
+    const nx = Math.min(1, Math.max(0, (smooth.x - 0.15) / 0.7)) * 280;
+    const ny = Math.min(1, Math.max(0, (smooth.y - 0.15) / 0.7)) * 280;
+    if (!lastMid) { ctx.beginPath(); ctx.moveTo(nx, ny); lastMid = { x: nx, y: ny }; return; }
+    const mid = { x: (nx + lastMid.x) / 2, y: (ny + lastMid.y) / 2 };
     ctx.quadraticCurveTo(lastMid.x, lastMid.y, mid.x, mid.y);
     ctx.stroke();
-    lastMid = { x: smooth.x, y: smooth.y };
+    lastMid = { x: nx, y: ny };
     predict();
   });
   const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 640, height: 480 });
