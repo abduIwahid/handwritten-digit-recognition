@@ -90,8 +90,8 @@
   /* ---------- marquee (UI Layouts pattern, constant speed) ---------- */
   .marquee { border-block: 1px solid var(--line); background: var(--card); overflow: hidden; padding: 13px 0; }
   .marquee .track { display: flex; gap: 0; width: max-content; animation: slide 26s linear infinite; }
-  .marquee span { font-weight: 800; letter-spacing: .08em; font-size: .85rem; color: var(--muted); text-transform: uppercase; padding: 0 18px; white-space: nowrap; }
-  .marquee span i { display: inline-block; width: 8px; height: 8px; background: var(--accent); transform: rotate(45deg); margin-right: 36px; vertical-align: middle; }
+  .marquee span { font-weight: 800; letter-spacing: .08em; font-size: .85rem; color: var(--muted); text-transform: uppercase; padding: 0; white-space: nowrap; }
+  .marquee span i { display: inline-block; width: 8px; height: 8px; background: var(--accent); transform: rotate(45deg); margin: 0 26px; vertical-align: middle; }
   @keyframes slide { to { transform: translateX(-50%); } }
 
   /* ---------- sections ---------- */
