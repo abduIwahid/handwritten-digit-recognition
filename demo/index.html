@@ -9,15 +9,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --accent: #3385F0;
-    --accent-dark: #1f6ad6;
-    --accent-soft: #e8f1fe;
+    --accent: #14181d;
+    --accent-dark: #000000;
+    --accent-soft: #edeef0;
     --ink: #101828;
-    --muted: #5b6b82;
-    --line: #e3e9f2;
+    --muted: #5a6068;
+    --line: #e2e3e6;
     --card: #ffffff;
-    --bg: #f4f7fc;
-    --green: #12b76a;
+    --bg: #f5f5f6;
+    --green: #14181d;
     --radius: 18px;
     --header-h: 64px;
   }
@@ -88,7 +88,7 @@
 
   /* demo */
   .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 3vw, 26px); align-items: stretch; }
-  canvas#draw { background: #0b0e1a; border-radius: 12px; cursor: crosshair; touch-action: none; width: 100%; aspect-ratio: 1; display: block; }
+  canvas#draw { background: #0a0a0b; border-radius: 12px; cursor: crosshair; touch-action: none; width: 100%; aspect-ratio: 1; display: block; }
   #clear { width: 100%; margin-top: 16px; border-radius: 12px; }
   .pred { text-align: center; display: flex; flex-direction: column; }
   .big { font-size: clamp(4.2rem, 12vw, 6rem); font-weight: 800; line-height: 1.05; color: var(--accent); }
@@ -98,7 +98,7 @@
   .bars { width: 100%; max-width: 280px; margin: 0 auto; text-align: left; }
   .row { display: flex; align-items: center; gap: 9px; margin: 4px 0; font-size: .85rem; }
   .row .d { width: 14px; text-align: right; color: var(--muted); font-weight: 700; }
-  .row .track { flex: 1; background: #edf1f7; border-radius: 6px; height: 12px; overflow: hidden; }
+  .row .track { flex: 1; background: #ececed; border-radius: 6px; height: 12px; overflow: hidden; }
   .row .fill { height: 100%; background: var(--accent); width: 0%; transition: width .12s ease; border-radius: 6px; }
   .row.top .fill { background: var(--green); }
   .row .p { width: 44px; color: var(--muted); font-weight: 600; }
