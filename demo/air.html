@@ -298,6 +298,7 @@ const overlay = document.getElementById('overlay'), octx = overlay.getContext('2
 function clearAll(msg) {
   strokes = []; current = null;
   ctx.clearRect(0, 0, 280, 280);
+  if (typeof rebake === 'function') rebake();
   document.getElementById('big').textContent = '–';
   document.getElementById('conf').textContent = 'Prediction appears here';
   lastTop = -1; locked = false; drawViz(null);
@@ -422,7 +423,42 @@ function predict() {
 // PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
 // FIST (all four fingers folded) held briefly = clear everything.
 const PINCH_ON = 0.045, PINCH_OFF = 0.065;
-let penDown = false, smooth = null, lastMid = null;
+let penDown = false, smooth = null; oeX.reset(); oeY.reset(), lastMid = null;
+let lastPredict = 0;
+
+// One Euro filter: heavy smoothing when the hand is still (kills jitter),
+// almost none when it moves fast (kills lag). One instance per axis.
+function makeOneEuro(minCutoff, beta, dCutoff) {
+  let xPrev = null, dxPrev = 0, tPrev = 0;
+  const alpha = (cutoff, dt) => { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); };
+  return {
+    reset() { xPrev = null; dxPrev = 0; },
+    filter(x, t) {
+      if (xPrev === null) { xPrev = x; tPrev = t; return x; }
+      const dt = Math.max(1 / 240, Math.min(0.1, (t - tPrev) / 1000)); tPrev = t;
+      const aD = alpha(dCutoff, dt);
+      const dxHat = dxPrev + aD * ((x - xPrev) / dt - dxPrev);
+      const a = alpha(minCutoff + beta * Math.abs(dxHat), dt);
+      const xHat = xPrev + a * (x - xPrev);
+      xPrev = xHat; dxPrev = dxHat;
+      return xHat;
+    }
+  };
+}
+const oeX = makeOneEuro(1.6, 0.08, 1.0), oeY = makeOneEuro(1.6, 0.08, 1.0);
+
+// Finished strokes are baked onto an offscreen canvas once, so each frame
+// only blits them instead of re-stroking every point (shadowBlur is slow).
+const bake = document.createElement('canvas'); bake.width = 640; bake.height = 480;
+const bctx = bake.getContext('2d');
+function rebake() {
+  bctx.clearRect(0, 0, 640, 480);
+  bctx.strokeStyle = '#ffffff';
+  bctx.lineWidth = 9; bctx.lineCap = 'round'; bctx.lineJoin = 'round';
+  bctx.shadowColor = 'rgba(0,0,0,.45)'; bctx.shadowBlur = 6;
+  for (const st of strokes) drawStrokePath(bctx, st.ov);
+  bctx.shadowBlur = 0;
+}
 let strokes = [], current = null;         // strokes: { ov: camera-space pts, md: model-space pts }
 let fistFrames = 0, fistLatched = false;
 
@@ -473,12 +509,12 @@ function drawStrokePath(c, pts) {
 
 function renderOverlay(marker) {
   octx.clearRect(0, 0, 640, 480);
-  octx.strokeStyle = '#ffffff';
-  octx.lineWidth = 9; octx.lineCap = 'round'; octx.lineJoin = 'round';
-  octx.shadowColor = 'rgba(0,0,0,.45)'; octx.shadowBlur = 6;
-  for (const st of strokes) drawStrokePath(octx, st.ov);
-  if (current) drawStrokePath(octx, current.ov);
-  octx.shadowBlur = 0;
+  octx.drawImage(bake, 0, 0);
+  if (current) {
+    octx.strokeStyle = '#ffffff';
+    octx.lineWidth = 9; octx.lineCap = 'round'; octx.lineJoin = 'round';
+    drawStrokePath(octx, current.ov);
+  }
   if (marker) {
     octx.beginPath();
     octx.arc(marker.x, marker.y, penDown ? 13 : 8, 0, Math.PI * 2);
@@ -492,10 +528,10 @@ const video = document.getElementById('cam');
 const status = document.getElementById('status');
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: matchMedia('(pointer: coarse)').matches ? 0 : 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
   hands.onResults(res => {
     if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
-      penDown = false; smooth = null; lastMid = null; fistFrames = 0;
+      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null; fistFrames = 0;
       renderOverlay(null);
       status.textContent = 'No hand seen'; status.classList.remove('on');
       return;
@@ -504,7 +540,7 @@ document.getElementById('start').onclick = () => {
 
     // --- fist = clear (hold ~0.35s, triggers once until the hand opens) ---
     if (isFist(lm)) {
-      penDown = false; smooth = null; lastMid = null;
+      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       fistFrames++;
       renderOverlay(null);
       if (fistFrames >= 10 && !fistLatched) {
@@ -519,7 +555,7 @@ document.getElementById('start').onclick = () => {
 
     // --- open palm = lock / unlock the prediction (hold ~0.4s) ---
     if (isPalm(lm)) {
-      penDown = false; smooth = null; lastMid = null;
+      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       palmFrames++;
       renderOverlay(null);
       if (palmFrames >= 12 && !palmLatched) {
@@ -541,14 +577,14 @@ document.getElementById('start').onclick = () => {
 
     // --- peace sign = undo last stroke (hold ~0.3s) ---
     if (isPeace(lm)) {
-      penDown = false; smooth = null; lastMid = null;
+      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       peaceFrames++;
       renderOverlay(null);
       if (peaceFrames >= 8 && !peaceLatched) {
         peaceLatched = true;
         if (strokes.length) {
           strokes.pop();
-          redrawModel(); renderOverlay(null);
+          redrawModel(); rebake(); renderOverlay(null);
           if (strokes.length) predict();
           else { document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; lastTop = -1; drawViz(null); }
           status.textContent = 'Peace — last stroke removed'; status.classList.remove('on');
@@ -563,7 +599,7 @@ document.getElementById('start').onclick = () => {
     if (!penDown && d < PINCH_ON) { penDown = true; current = { ov: [], md: [] }; }
     else if (penDown && d > PINCH_OFF) {
       penDown = false;
-      if (current && current.ov.length > 1) strokes.push(current);
+      if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
       current = null;
     }
 
@@ -571,18 +607,16 @@ document.getElementById('start').onclick = () => {
     const marker = { x: mx * 640, y: my * 480 };
 
     if (!penDown) {
-      smooth = null; lastMid = null;
+      smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       renderOverlay(marker);
       status.textContent = 'Pen up — pinch thumb + index together to draw'; status.classList.remove('on');
       return;
     }
     status.textContent = 'Drawing on camera…'; status.classList.add('on');
 
-    // overlay point (camera space) — the visible line
-    if (!smooth) smooth = { x: mx, y: my };
-    const speed = Math.hypot(mx - smooth.x, my - smooth.y);
-    const alpha = Math.min(0.85, 0.3 + speed * 2.2);
-    smooth = { x: smooth.x + alpha * (mx - smooth.x), y: smooth.y + alpha * (my - smooth.y) };
+    // overlay point (camera space) — the visible line, One Euro filtered
+    const tNow = performance.now();
+    smooth = { x: oeX.filter(mx, tNow), y: oeY.filter(my, tNow) };
     current.ov.push({ x: smooth.x * 640, y: smooth.y * 480 });
     renderOverlay(marker);
 
@@ -595,7 +629,7 @@ document.getElementById('start').onclick = () => {
     ctx.quadraticCurveTo(lastMid.x, lastMid.y, mid.x, mid.y);
     ctx.stroke();
     lastMid = { x: nx, y: ny };
-    predict();
+    if (tNow - lastPredict > 90) { lastPredict = tNow; predict(); }
   });
   const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 640, height: 480 });
   cam.start();
