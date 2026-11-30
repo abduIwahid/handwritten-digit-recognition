@@ -240,6 +240,7 @@
   footer.site .brand .mark { background: #fff; color: #111; }
   footer.site .wordmark { color: rgba(255,255,255,.10); opacity: 1; }
   footer.site .foot-bar { border-top: 1px solid #26292f; color: #9aa0a8; }
+  #conf.unsure { color: #b3261e; font-weight: 700; }
 
   @media (max-width: 1024px) {
     .stats { grid-template-columns: repeat(2, 1fr); }
@@ -676,10 +677,12 @@ function drawViz(acts) {
 drawViz(null);
 
 let lastTop = -1;
+let lastPred = null;
+const CONF_MIN = 0.80;   // below 80% confidence the model refuses to answer
 function show(probs) {
   const big = document.getElementById('big'), conf = document.getElementById('conf');
   const confuseEl = document.getElementById('confuse');
-  if (!probs) { big.textContent = '–'; conf.textContent = 'Draw a digit (0–9)'; lastTop = -1; confuseEl.textContent = ''; }
+  if (!probs) { big.textContent = '–'; conf.textContent = 'Draw a digit (0–9)'; conf.classList.remove('unsure'); lastTop = -1; lastPred = null; confuseEl.textContent = ''; }
   let top = -1, second = -1;
   for (let d = 0; d < 10; d++) {
     const row = document.getElementById('row' + d);
@@ -690,16 +693,27 @@ function show(probs) {
     if (probs && (top < 0 || p > probs[top])) { second = top; top = d; }
     else if (probs && (second < 0 || p > probs[second])) second = d;
   }
-  if (probs && top >= 0 && second >= 0) {
+  const unsure = probs && top >= 0 && probs[top] < CONF_MIN;
+  if (probs && top >= 0 && second >= 0 && !unsure) {
     document.getElementById('row' + second).classList.add('second');
     confuseEl.textContent = (probs[top] - probs[second] < 0.25)
       ? `Close call — could be ${top} or ${second}. These two look alike.` : '';
   }
   if (probs && top >= 0) {
-    document.getElementById('row' + top).classList.add('top');
-    big.textContent = top;
-    conf.textContent = 'Confidence: ' + (probs[top] * 100).toFixed(1) + '%';
-    if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
+    if (unsure) {
+      big.textContent = '?';
+      conf.textContent = 'Not sure — best guess is only ' + (probs[top] * 100).toFixed(0) + '% confident, so no answer. Draw a clearer digit: bigger, centred, one clean shape.';
+      conf.classList.add('unsure');
+      confuseEl.textContent = '';
+      lastPred = null; lastTop = -1;
+    } else {
+      document.getElementById('row' + top).classList.add('top');
+      big.textContent = top;
+      conf.textContent = 'Confidence: ' + (probs[top] * 100).toFixed(1) + '%';
+      conf.classList.remove('unsure');
+      lastPred = { top: top, prob: probs[top] };
+      if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
+    }
   }
 }
 
@@ -731,8 +745,12 @@ function challengeCheck() {
   const inp = toInput(); if (!inp) return;
   const r = forward(inp);
   let top = 0; for (let d = 1; d < 10; d++) if (r.p[d] > r.p[top]) top = d;
+  if (r.p[top] < CONF_MIN) {
+    chText.textContent = 'Too unsure to judge that one (only ' + (r.p[top] * 100).toFixed(0) + '% confident) — draw the ' + ch.target + ' again, clearer. Not counted.';
+    return;
+  }
   ch.total++;
-  if (top === ch.target && r.p[top] >= 0.5) {
+  if (top === ch.target) {
     ch.score++; ch.busy = true;
     chText.textContent = 'Correct — that was a ' + ch.target + '. Next one…';
     setTimeout(() => { newTarget(); ch.busy = false; }, 1100);

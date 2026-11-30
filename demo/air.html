@@ -126,6 +126,7 @@
   footer.site .brand .mark { background: #fff; color: #111; }
   footer.site .wordmark { color: rgba(255,255,255,.10); opacity: 1; }
   footer.site .foot-bar { border-top: 1px solid #26292f; color: #9aa0a8; }
+  #conf.unsure { color: #b3261e; font-weight: 700; }
 
   @media (max-width: 1024px) { .foot-grid { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 860px) {
@@ -402,6 +403,7 @@ drawViz(null);
 
 let lastTop = -1;
 let locked = false;
+const CONF_MIN = 0.80;   // below 80% confidence the model refuses to answer
 function predict() {
   if (!W || locked) return;
   const inp = toInput(); if (!inp) return;
@@ -411,12 +413,21 @@ function predict() {
   for (let d = 1; d < 10; d++) if (p[d] > p[top]) top = d;
   for (let d = 0; d < 10; d++) if (d !== top && (second < 0 || p[d] > p[second])) second = d;
   const big = document.getElementById('big');
-  big.textContent = top;
-  let msg = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
-  if (p[top] - p[second] < 0.25) msg += ' · close call with ' + second;
-  document.getElementById('conf').textContent = msg;
+  const confEl = document.getElementById('conf');
+  if (p[top] < CONF_MIN) {
+    big.textContent = '?';
+    confEl.textContent = 'Not sure — best guess is only ' + (p[top] * 100).toFixed(0) + '% confident, so no answer. Draw a clearer digit in the centre of the frame.';
+    confEl.classList.add('unsure');
+    lastTop = -1;
+  } else {
+    big.textContent = top;
+    let msg = 'Confidence: ' + (p[top] * 100).toFixed(1) + '%';
+    if (p[top] - p[second] < 0.25) msg += ' · close call with ' + second;
+    confEl.textContent = msg;
+    confEl.classList.remove('unsure');
+    if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
+  }
   drawViz(r.acts);
-  if (top !== lastTop) { big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop'); lastTop = top; }
 }
 
 // ---- gestures ----
@@ -563,8 +574,8 @@ document.getElementById('start').onclick = () => {
         locked = !locked;
         if (locked) {
           const b = document.getElementById('big').textContent;
-          document.getElementById('conf').textContent = b === '–' ? 'Locked — draw something first, then lock it' : 'Locked: ' + b + ' — open palm again to unlock';
-          if (b === '–') locked = false;
+          document.getElementById('conf').textContent = (b === '–' || b === '?') ? 'Locked — draw something first, then lock it' : 'Locked: ' + b + ' — open palm again to unlock';
+          if (b === '–' || b === '?') locked = false;
         } else {
           status.textContent = 'Unlocked — prediction live again'; status.classList.remove('on');
           predict();
