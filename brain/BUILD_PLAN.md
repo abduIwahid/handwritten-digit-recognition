@@ -39,3 +39,8 @@
 ## Theme + domain final (30 Nov 2026, Wadi's pick)
 - Theme: **Bento Grid** chosen from 3 previews (Swiss / Bento / Neo-Brutalism) — grey backdrop #e9eaed, borderless rounded cards (26px), black span-2 accuracy tile; applied to index + air pages.
 - Domain: project renamed to **digitnet**; short domain **drawdigits.vercel.app** is the only public link. Old handwritten-digit-recognition-nine-iota.vercel.app alias DELETED on Wadi's order (30 Nov).
+
+## v3 reject class (30 Nov 2026, Wadi's junk screenshots)
+- 11th output "not a digit": 24k synthetic junk (strokes/arcs/arrows/zigzag/spiral/half-erased digits) in training (189k total). Digit test accuracy 98.51% (only 0.12% of real digits wrongly rejected); held-out junk rejection 95.8%.
+- Wadi's 7 shapes retested: 4 rejected outright, 1 blocked by the 80% gate, 2 still pass (bare ">" chevron -> 7 @98%, T-junction -> 6 @93%) — v3.1 top-up (chevron/T junk) is the known next step if he wants it.
+- neural_network.py fixed: one-hot now derives class count from the output layer (was hardcoded 10 — crashed v3's first run).

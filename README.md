@@ -2,7 +2,7 @@
 
 A neural network built **completely from scratch in Python + NumPy** — no TensorFlow, no PyTorch, no scikit-learn — that recognises handwritten digits (0–9). Forward propagation, backpropagation and weight updates are all implemented by hand.
 
-**Test accuracy: 98.55%** on the MNIST test set (10,000 images).
+**Test accuracy: 98.51%** on the MNIST test set (10,000 images).
 
 ![Live demo](docs/demo-screenshot.png)
 
@@ -21,10 +21,11 @@ Bonus: `demo/air.html` — draw in the air in front of your webcam (hand trackin
 | Input | 784 (28×28 pixels) | — |
 | Hidden 1 | 128 | ReLU |
 | Hidden 2 | 64 | ReLU |
-| Output | 10 | Softmax |
+| Output | 11 (10 digits + “not a digit”) | Softmax |
 
 - **Loss:** cross-entropy · **Optimiser:** mini-batch SGD (batch 32) · **Init:** He initialisation
-- **Preprocessing:** drawn digits are centred by centre of mass, exactly like MNIST
+- **Preprocessing:** drawn digits are cropped to their bounding box, fitted into 20×20 and centred by centre of mass, exactly like MNIST
+- **Rejection (v3):** an 11th output class trained on 24,000 synthetic non-digits (random strokes, arcs, arrows, half-erased digits) — junk is rejected instead of guessed; held-out junk rejection 95.8%, and the demo also refuses answers below 80% confidence
 - The browser demo re-implements the same forward pass in JavaScript using the exported weights (`demo/weights.json`), so it runs anywhere with no server
 
 ## Project structure
@@ -49,8 +50,8 @@ python src/evaluate.py    # accuracy + confusion matrix
 
 ## Results
 
-- Test accuracy **98.55%** (9,855 / 10,000 correct)
-- Weakest digit: 9 (97.13%) · Strongest: 1 (99.65%)
+- Test accuracy **98.51%** (9,851 / 10,000 correct)
+- Weakest digit: 5 (97.76%) · Strongest: 1 (99.65%)
 - Full per-epoch history in `docs/training_history.json`
 
 ## Future extension

@@ -79,8 +79,8 @@ class NeuralNetwork:
     def train(self, x_train, y_train, x_val, y_val, epochs=12, batch_size=32,
               lr=0.1, lr_decay=0.9, seed=1, verbose=True):
         rng = np.random.default_rng(seed)
-        y_train_oh = np.eye(10)[y_train]
-        y_val_oh = np.eye(10)[y_val]
+        y_train_oh = np.eye(self.weights[-1].shape[1])[y_train]
+        y_val_oh = np.eye(self.weights[-1].shape[1])[y_val]
         history = {"loss": [], "train_acc": [], "val_acc": []}
         n = x_train.shape[0]
 

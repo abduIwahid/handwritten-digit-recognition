@@ -1,16 +1,17 @@
-Training set: 55000 originals + 110000 augmented = 165000
-epoch  1/12  loss=0.1735  train_acc=0.9461  val_acc=0.9724
-epoch  2/12  loss=0.0996  train_acc=0.9698  val_acc=0.9802
-epoch  3/12  loss=0.0949  train_acc=0.9699  val_acc=0.9838
-epoch  4/12  loss=0.0575  train_acc=0.9825  val_acc=0.9838
-epoch  5/12  loss=0.0485  train_acc=0.9848  val_acc=0.9856
-epoch  6/12  loss=0.0389  train_acc=0.9882  val_acc=0.9870
-epoch  7/12  loss=0.0337  train_acc=0.9898  val_acc=0.9856
-epoch  8/12  loss=0.0306  train_acc=0.9906  val_acc=0.9868
-epoch  9/12  loss=0.0242  train_acc=0.9931  val_acc=0.9878
-epoch 10/12  loss=0.0196  train_acc=0.9947  val_acc=0.9890
-epoch 11/12  loss=0.0188  train_acc=0.9949  val_acc=0.9876
-epoch 12/12  loss=0.0157  train_acc=0.9961  val_acc=0.9884
+Training set: 189000 (165000 digits + 24000 junk)
+epoch  1/12  loss=0.2012  train_acc=0.9382  val_acc=0.9620
+epoch  2/12  loss=0.1553  train_acc=0.9535  val_acc=0.9708
+epoch  3/12  loss=0.0961  train_acc=0.9721  val_acc=0.9796
+epoch  4/12  loss=0.0839  train_acc=0.9752  val_acc=0.9830
+epoch  5/12  loss=0.0778  train_acc=0.9766  val_acc=0.9816
+epoch  6/12  loss=0.0623  train_acc=0.9820  val_acc=0.9862
+epoch  7/12  loss=0.0562  train_acc=0.9835  val_acc=0.9836
+epoch  8/12  loss=0.0525  train_acc=0.9846  val_acc=0.9818
+epoch  9/12  loss=0.0458  train_acc=0.9873  val_acc=0.9824
+epoch 10/12  loss=0.0382  train_acc=0.9896  val_acc=0.9860
+epoch 11/12  loss=0.0353  train_acc=0.9904  val_acc=0.9866
+epoch 12/12  loss=0.0321  train_acc=0.9918  val_acc=0.9856
 
-FINAL TEST ACCURACY: 0.9855
+FINAL DIGIT TEST ACCURACY: 0.9851 (digits wrongly rejected: 0.0012)
+JUNK REJECTION RATE (held-out): 0.9580
 Saved src/weights.npz, demo/weights.json, docs/training_history.json
