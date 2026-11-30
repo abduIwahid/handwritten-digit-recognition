@@ -150,6 +150,18 @@
   .cta-band .btn { background: #fff; color: var(--accent-dark); }
   .cta-band .btn:hover { background: var(--accent-soft); }
 
+
+  /* air writing band (inverted, stands out) */
+  .airband { background: #101215; color: #fff; border-radius: calc(var(--radius) + 6px);
+             padding: clamp(26px, 5vw, 48px); display: grid; grid-template-columns: 1.5fr .8fr; gap: 24px; align-items: center; }
+  .airband h2 { font-size: clamp(1.4rem, 3.6vw, 2.1rem); font-weight: 800; margin: 14px 0 8px; }
+  .airband p { color: #b9bdc4; max-width: 520px; margin-bottom: 22px; }
+  .airband .btn { background: #fff; color: #101215; }
+  .airband .btn:hover { background: #e6e7e9; }
+  .airband-icon { display: grid; place-items: center; color: #fff; opacity: .9; }
+  .airband-icon svg { width: clamp(90px, 14vw, 150px); height: auto; }
+  @media (max-width: 620px) { .airband { grid-template-columns: 1fr; } .airband-icon { display: none; } .airband .btn { width: 100%; } }
+
   /* ---------- footer ---------- */
   footer.site { margin-top: clamp(44px, 7vw, 84px); background: var(--card); border-top: 1px solid var(--line); overflow: hidden; }
   .foot-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 28px; padding: 40px 0 8px; }
@@ -178,6 +190,12 @@
     nav.main a.navlink { display: none; }
   }
   @media (max-width: 620px) {
+    .brand .sub { display: none; }
+    nav.main { gap: 10px; }
+    header .btn { white-space: nowrap; }
+    .btn-small { padding: 8px 14px; min-height: 38px; }
+  }
+  @media (max-width: 620px) {
     .grid-3, .results-grid, .stats { grid-template-columns: 1fr; }
     .foot-grid { grid-template-columns: 1fr; }
     .hero-cta .btn { width: 100%; }
@@ -198,13 +216,14 @@
 <!-- ================= HEADER ================= -->
 <header class="site">
   <div class="fluid header-in">
-    <a class="brand" href="index.html"><span class="mark">7</span> DigitNet&nbsp;<span style="color:var(--muted); font-weight:600">from scratch</span></a>
+    <a class="brand" href="index.html"><span class="mark">7</span> DigitNet&nbsp;<span class="sub" style="color:var(--muted); font-weight:600">from scratch</span></a>
     <nav class="main">
       <a class="navlink" href="#demo">Demo</a>
       <a class="navlink" href="#how">How it works</a>
       <a class="navlink" href="#network">Network</a>
       <a class="navlink" href="#results">Results</a>
       <a class="navlink" href="#team">Team</a>
+      <a class="btn btn-ghost btn-small" href="air.html" style="border-radius:999px">Air Writing</a>
       <a class="btn btn-primary btn-expand" href="https://github.com/abduIwahid/handwritten-digit-recognition" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 1.28 1.06.9.31 2.43 0 1.08-.01 1.96-.01 1.42 0 1.83.55.57 4.57-1.52 7.84-5.83 7.84-10.91C23.5 5.65 18.35.5 12 .5z"/></svg></span><span class="lbl">GitHub</span></a>
     </nav>
   </div>
@@ -260,6 +279,22 @@
         <div class="big" id="big">–</div>
         <div class="conf" id="conf">Draw a digit (0–9)</div>
         <div class="bars" id="bars"></div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ================= AIR WRITING BAND ================= -->
+  <section class="block">
+    <div class="airband rv">
+      <div class="airband-text">
+        <span class="badge" style="background:#26282c; color:#fff">Live camera · Bonus</span>
+        <h2>Draw digits in the air with your webcam</h2>
+        <p>No mouse, no touch — your camera watches your hand. Pinch your thumb and index finger together to draw, separate them to lift the pen. The same network predicts.</p>
+        <a class="btn" href="air.html">Open Air Writing</a>
+      </div>
+      <div class="airband-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
       </div>
     </div>
   </section>
