@@ -2,7 +2,7 @@
 
 A neural network built **completely from scratch in Python + NumPy** — no TensorFlow, no PyTorch, no scikit-learn — that recognises handwritten digits (0–9). Forward propagation, backpropagation and weight updates are all implemented by hand.
 
-**Test accuracy: 97.87%** on the MNIST test set (10,000 images).
+**Test accuracy: 98.55%** on the MNIST test set (10,000 images).
 
 ![Live demo](docs/demo-screenshot.png)
 
@@ -49,8 +49,8 @@ python src/evaluate.py    # accuracy + confusion matrix
 
 ## Results
 
-- Test accuracy **97.87%** (9,787 / 10,000 correct)
-- Weakest digit: 5 (96.41%) · Strongest: 1 (99.21%)
+- Test accuracy **98.55%** (9,855 / 10,000 correct)
+- Weakest digit: 9 (97.13%) · Strongest: 1 (99.65%)
 - Full per-epoch history in `docs/training_history.json`
 
 ## Future extension

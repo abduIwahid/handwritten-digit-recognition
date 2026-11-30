@@ -30,3 +30,8 @@
 1. Air writing (bonus — always cut first)
 2. Sample tester
 3. Second hidden layer (fall back to 784 → 128 → 10, still ≥ 95%)
+
+## v2 accuracy round (30 Nov 2026)
+- Data augmentation in train.py (shift/rotate/scale, dataset 55k -> 165k): test accuracy 97.87% -> **98.55%**, val 98.84%
+- Demo preprocessing upgraded to true MNIST normalisation (bbox crop -> 20x20 fit -> centre of mass): simulated hand-drawn accuracy 66.1% (v1 path) -> 98.7% (v2 model + v2 preprocessing)
+- Per-digit v2: best 1 = 99.65%, worst 9 = 97.13% (top confusions 9->7, 9->4)

@@ -1,16 +1,16 @@
-Downloading MNIST ...
-epoch  1/12  loss=0.1286  train_acc=0.9620  val_acc=0.9658
-epoch  2/12  loss=0.0869  train_acc=0.9745  val_acc=0.9734
-epoch  3/12  loss=0.0618  train_acc=0.9817  val_acc=0.9730
-epoch  4/12  loss=0.0451  train_acc=0.9870  val_acc=0.9780
-epoch  5/12  loss=0.0411  train_acc=0.9875  val_acc=0.9742
-epoch  6/12  loss=0.0271  train_acc=0.9930  val_acc=0.9794
-epoch  7/12  loss=0.0231  train_acc=0.9940  val_acc=0.9800
-epoch  8/12  loss=0.0202  train_acc=0.9950  val_acc=0.9792
-epoch  9/12  loss=0.0154  train_acc=0.9968  val_acc=0.9794
-epoch 10/12  loss=0.0121  train_acc=0.9982  val_acc=0.9808
-epoch 11/12  loss=0.0105  train_acc=0.9984  val_acc=0.9804
-epoch 12/12  loss=0.0093  train_acc=0.9986  val_acc=0.9816
+Training set: 55000 originals + 110000 augmented = 165000
+epoch  1/12  loss=0.1735  train_acc=0.9461  val_acc=0.9724
+epoch  2/12  loss=0.0996  train_acc=0.9698  val_acc=0.9802
+epoch  3/12  loss=0.0949  train_acc=0.9699  val_acc=0.9838
+epoch  4/12  loss=0.0575  train_acc=0.9825  val_acc=0.9838
+epoch  5/12  loss=0.0485  train_acc=0.9848  val_acc=0.9856
+epoch  6/12  loss=0.0389  train_acc=0.9882  val_acc=0.9870
+epoch  7/12  loss=0.0337  train_acc=0.9898  val_acc=0.9856
+epoch  8/12  loss=0.0306  train_acc=0.9906  val_acc=0.9868
+epoch  9/12  loss=0.0242  train_acc=0.9931  val_acc=0.9878
+epoch 10/12  loss=0.0196  train_acc=0.9947  val_acc=0.9890
+epoch 11/12  loss=0.0188  train_acc=0.9949  val_acc=0.9876
+epoch 12/12  loss=0.0157  train_acc=0.9961  val_acc=0.9884
 
-FINAL TEST ACCURACY: 0.9787
+FINAL TEST ACCURACY: 0.9855
 Saved src/weights.npz, demo/weights.json, docs/training_history.json
