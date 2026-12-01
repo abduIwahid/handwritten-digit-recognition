@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Air Writing — Handwritten Digit Recognition</title>
-<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Pinch to draw right on the camera view, make a fist to clear. The from-scratch NumPy network predicts.">
+<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Point with your index finger to draw right on the camera view (a pinch works too), make a fist to clear. The from-scratch NumPy network predicts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -181,8 +181,8 @@
   <div class="hero">
     <span class="badge">Bonus feature</span>
     <h1>Draw in the air —<br>the line stays on camera.</h1>
-    <p>Pinch your thumb and index finger together and your line is drawn right on the camera view, following your hand.
-       Separate your fingers to lift the pen. Make a fist to wipe everything clean.</p>
+    <p>Point with your index finger and your line is drawn right on the camera view, following your fingertip.
+       Fold the finger to lift the pen — pinching thumb and index together works too. Make a fist to wipe everything clean.</p>
   </div>
 
   <section class="block" style="padding-top:8px">
@@ -219,10 +219,10 @@
       <p>Everything happens on the camera view itself.</p>
     </div>
     <div class="grid-5">
-      <div class="card step rv"><div class="num">1</div><h4>Pinch to draw</h4>
-        <p>Touch thumb tip to index fingertip — the pen goes down and your line appears on the camera.</p></div>
-      <div class="card step rv"><div class="num">2</div><h4>Separate to lift</h4>
-        <p>Open the pinch and drawing stops instantly. Nothing is tracked until you pinch again.</p></div>
+      <div class="card step rv"><div class="num">1</div><h4>Point to draw</h4>
+        <p>Raise your index finger on its own — the pen follows your fingertip and your line appears on the camera. Pinching thumb to index works too.</p></div>
+      <div class="card step rv"><div class="num">2</div><h4>Fold to lift</h4>
+        <p>Fold your index finger (or open the pinch) and drawing stops. Move freely — nothing is drawn until you point again.</p></div>
       <div class="card step rv"><div class="num">3</div><h4>Peace to undo</h4>
         <p>Hold up two fingers (index and middle) for a moment — the last stroke disappears.</p></div>
       <div class="card step rv"><div class="num">4</div><h4>Palm to lock</h4>
@@ -455,6 +455,11 @@ function predict() {
 // R7 Display mapping is exact: the video box takes the stream's own aspect
 //    ratio (loadedmetadata), object-fit contain, overlay covers the same box.
 // R8 Every state speaks: the status line always names the current state.
+// R9 POINT is the primary pen: index fingertip alone (finger extended,
+//    middle folded). A pinch makes the two tips hide each other from the
+//    camera — the exact moment tracking stalls — so pinch is only a
+//    secondary pen now. Either one holds the pen down; both must release
+//    (2 frames) to lift it.
 // Pinch is measured as the thumb–index gap RELATIVE to hand size (wrist to
 // middle-finger base), so it registers the same at any distance from the
 // camera. An absolute gap only worked at one lucky distance.
@@ -654,24 +659,30 @@ document.getElementById('start').onclick = () => {
     }
     peaceFrames = 0; peaceLatched = false;
 
-    // --- pinch = draw (relative gap + 2-frame hold both ways, so one noisy
-    // frame cannot flick the pen on or off mid-stroke) ---
+    // --- draw: POINT (index fingertip, R9) or PINCH (secondary). The pen
+    // point follows whichever pen is active; 2-frame holds both ways, so
+    // one noisy frame cannot flick the pen on or off mid-stroke. ---
+    const fs = fingerStates(lm);
+    const pointing = fs[0] > 1.18 && fs[1] < 1.05;
     const pinch = dist(lm[4], lm[8]) / Math.max(dist(lm[0], lm[9]), 0.0001);
+    const wantDown = pointing || pinch < PINCH_ON;
+    const wantUp = !pointing && pinch > PINCH_OFF;
     if (!penDown) {
-      pinchHold = pinch < PINCH_ON ? pinchHold + 1 : 0;
+      pinchHold = wantDown ? pinchHold + 1 : 0;
       if (pinchHold >= 2) { penDown = true; pinchHold = 0; releaseHold = 0; current = { ov: [], md: [] }; }
     } else {
-      releaseHold = pinch > PINCH_OFF ? releaseHold + 1 : 0;
+      releaseHold = wantUp ? releaseHold + 1 : 0;
       if (releaseHold >= 2) { releaseHold = 0; endStroke(); }
     }
 
-    const mx = 1 - (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;  // mirrored midpoint
+    const mx = pointing ? 1 - lm[8].x : 1 - (lm[4].x + lm[8].x) / 2;   // mirrored pen point
+    const my = pointing ? lm[8].y : (lm[4].y + lm[8].y) / 2;
     const marker = { x: mx * 640, y: my * 480 };
 
     if (!penDown) {
       smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       renderOverlay(marker);
-      status.textContent = 'Pen up — pinch thumb + index together to draw'; status.classList.remove('on');
+      status.textContent = 'Pen up — point with your index finger (or pinch) to draw'; status.classList.remove('on');
       return;
     }
     status.textContent = 'Drawing on camera…'; status.classList.add('on');

@@ -59,6 +59,31 @@ window.__makeHand = function(px, py, scale, ratio, noise) {
   lm[11] = lm[10]; lm[13] = lm[14]; lm[15] = lm[16]; lm[17] = lm[18]; lm[19] = lm[20];
   return lm;
 };
+window.__makePoint = function(px, py, scale, noise) {
+  // POINT pose (R9): index extended on its own, middle/ring/pinky folded,
+  // thumb held away from the index tip (pinch wide open).
+  const nz = () => noise ? (Math.random() * 2 - 1) * noise : 0;
+  const lm = [];
+  for (let i = 0; i < 21; i++) lm.push({ x: px, y: py, z: 0 });
+  const wrist = { x: px + nz(), y: py + scale * 1.55 + nz(), z: 0 };
+  const mcp9  = { x: px + nz(), y: py + scale * 0.55 + nz(), z: 0 };
+  lm[0] = wrist; lm[9] = mcp9;
+  lm[8] = { x: px + nz(), y: py + nz(), z: 0 };                       // index tip = pen point
+  const along = (tip, f) => ({ x: wrist.x + (tip.x - wrist.x) * f, y: wrist.y + (tip.y - wrist.y) * f, z: 0 });
+  lm[6] = along(lm[8], 0.72); lm[5] = along(lm[8], 0.55); lm[7] = along(lm[8], 0.88);
+  lm[4] = { x: px - scale * 0.55 + nz(), y: py + scale * 0.35 + nz(), z: 0 };  // thumb away
+  lm[1] = along(lm[4], 0.4); lm[2] = along(lm[4], 0.65); lm[3] = along(lm[4], 0.85);
+  const folded = (dx) => {
+    const pip = { x: mcp9.x + dx, y: mcp9.y - scale * 0.18, z: 0 };
+    const tip = { x: mcp9.x + dx, y: mcp9.y + scale * 0.10, z: 0 };   // tip tucked below pip
+    return [tip, pip];
+  };
+  [lm[12], lm[10]] = folded(0.03);
+  [lm[16], lm[14]] = folded(0.06);
+  [lm[20], lm[18]] = folded(0.09);
+  lm[11] = lm[10]; lm[13] = lm[14]; lm[15] = lm[16]; lm[17] = lm[18]; lm[19] = lm[20];
+  return lm;
+};
 window.__feed = function(lm) { window.__onResults({ multiHandLandmarks: lm ? [lm] : [] }); };
 window.__reset = function() {
   strokes = []; current = null; penDown = false;
@@ -143,6 +168,16 @@ async def main():
             return m; })()
         """)
         results.append((f"E fast stroke max point gap {maxgap:.0f}px (< 70px)", 0 <= maxgap < 70))
+
+        # --- F: POINT mode draws without any pinch (R9) ---
+        await ev("__reset()")
+        await ev("for (let i=0;i<3;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
+        pdown = await ev("penDown")
+        await ev("for (let i=0;i<4;i++) __feed(__makePoint(0.47, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.85, 0))")  # open hand = pen up
+        pstrokes = await ev("strokes.length")
+        pup = await ev("penDown === false")
+        results.append(("F point mode draws, open hand lifts pen", bool(pdown and pstrokes == 1 and pup)))
 
         results.append((f"page errors: {errors if errors else 'none'}", not errors))
         await browser.close()
