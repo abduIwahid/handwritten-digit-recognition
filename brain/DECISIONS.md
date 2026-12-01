@@ -5,3 +5,16 @@
 3. **Level 1 (mouse drawing) is the core demo; Level 2 (camera air-writing) is a bonus** — decided with Wadi 30 Nov 2026. Air writing is unstable (hand jitter); marks must never depend on it.
 4. **Demo runs in the browser with a JS twin of the forward pass** — zero-install, works on any laptop in the classroom, can be hosted on GitHub Pages. Training and the graded code stay in Python.
 5. **Two hidden layers (128, 64)** — comfortably ≥ 95% while still small enough to explain line by line in a viva.
+
+## ADR-012 — Air-writing tracking rulebook (1 Dec 2026)
+Wadi: "camera tracking ke lia sai se rules assign kro… mujh par dependent na raho."
+Eight rules now govern demo/air.html (also written as a comment block in the file):
+R1 pinch is scale-invariant (gap / wrist→middle-MCP; ON 0.30 / OFF 0.46, 2-frame hold both ways).
+R2 hand loss ≤8 frames preserves stroke + One Euro filters; longer loss closes the stroke via endStroke() (saved + predicted), never silently dropped.
+R3 fist/palm/peace end any in-progress stroke via endStroke() before taking over.
+R4 full landmark model (complexity 1), detection/tracking confidence 0.5.
+R5 sends capped ~30/s and never queued (busy-flag drops frames).
+R6 pen point = mirrored midpoint of landmarks 4+8, One Euro (1.2, 0.06, 1.0); filters reset only on real pen-up / gesture / long loss.
+R7 display mapping exact: video box takes the stream's aspect (loadedmetadata), object-fit contain — fixes the phone 16:9-stream-in-4:3-box vertical drift from object-fit: cover.
+R8 status line always names the current state.
+Verified WITHOUT a phone by tests/air_sim_test.py: stubbed Hands/Camera + scripted landmark streams against the real page — scale invariance, dropout grace/close, still-hand spread 0.6px, threshold-flicker immunity, fast-stroke continuity, zero page errors. ALL PASS. Root bug history: 30 Nov perf round left a stray `oeX.reset()` at top level (line 442) that killed the whole script at load — the camera "not working" report; fixed + deployed earlier 1 Dec (commit 6dd4cd7).
