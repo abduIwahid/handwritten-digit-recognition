@@ -3,60 +3,129 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Air Writing — Handwritten Digit Recognition</title>
+<title>Air Writing: Handwritten Digit Recognition</title>
 <meta name="description" content="Bonus demo: draw digits in the air with your webcam. Point with your index finger to draw right on the camera view (a pinch works too), make a fist to clear. The from-scratch NumPy network predicts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --accent: #14181d; --accent-dark: #000000; --accent-soft: #edeef0;
-    --ink: #101828; --muted: #5a6068; --line: #e2e3e6; --card: #ffffff; --bg: #f5f5f6;
-    --radius: 18px; --header-h: 64px;
+    --accent: #101216;
+    --accent-dark: #000000;
+    --accent-soft: #f1f1f3;
+    --ink: #0d0f12;
+    --muted: #5c6066;
+    --line: #e6e6e9;
+    --card: #ffffff;
+    --bg: #fcfcfd;
+    --radius: 22px;
+    --header-h: 68px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
-  body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
-  .fluid { width: 100%; max-width: 1180px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 32px); }
+  body { font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.65; -webkit-font-smoothing: antialiased; }
+  img, canvas { max-width: 100%; }
+  .fluid { width: 100%; max-width: 1360px; margin-inline: auto; padding-inline: clamp(20px, 4.5vw, 56px); }
 
-  header.site { position: sticky; top: 0; z-index: 50; background: var(--card); border-bottom: 1px solid var(--line); }
+  /* ---------- header ---------- */
+  header.site { position: sticky; top: 0; z-index: 50; background: rgba(252,252,253,.85); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
   .header-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: var(--header-h); }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.02rem; color: var(--ink); text-decoration: none; }
-  .brand .mark { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 1rem; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.02rem; color: var(--ink); text-decoration: none; letter-spacing: -.01em; }
+  .brand .mark { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 1rem; }
+  .brand .sub { color: var(--muted); font-weight: 600; font-size: .85rem; }
   nav.main { display: flex; align-items: center; gap: clamp(14px, 3vw, 30px); }
   nav.main a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: .93rem; }
   nav.main a:hover { color: var(--accent); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 24px;
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 12px 26px;
          border-radius: 999px; border: none; font-family: inherit; font-size: .98rem; font-weight: 700; cursor: pointer;
-         text-decoration: none; transition: background .2s ease, transform .15s ease; }
+         text-decoration: none; transition: background .2s ease, transform .15s ease, border-color .2s ease; }
   .btn:active { transform: scale(.97); }
   .btn-primary { background: var(--accent); color: #fff; }
   .btn-primary:hover { background: var(--accent-dark); }
-  .btn-small { min-height: 42px; padding: 9px 18px; font-size: .9rem; border-radius: 12px; }
-
-
+  .btn-ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-small { min-height: 42px; padding: 9px 18px; font-size: .9rem; border-radius: 999px; }
   nav.main a.btn-primary { color: #fff; }
   nav.main a.btn-ghost { color: var(--ink); }
   .ghbtn { border-radius: 999px; gap: 8px; }
-  .burger { width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid var(--line); background: var(--card);
+  .burger { width: 44px; height: 44px; flex: 0 0 44px; border: 1px solid var(--line); background: #fff;
             border-radius: 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
   .burger span { display: block; width: 20px; height: 2px; background: var(--ink); border-radius: 2px; transition: transform .2s ease, opacity .2s ease; }
   .burger.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
   .burger.open span:nth-child(2) { opacity: 0; }
   .burger.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
-  .menu { display: none; border-top: 1px solid var(--line); background: var(--card); }
+  .menu { display: none; border-top: 1px solid var(--line); background: var(--bg); }
   .menu.open { display: block; }
   .menu a { display: block; padding: 13px 4px; font-weight: 700; color: var(--ink); text-decoration: none; border-bottom: 1px solid #f0f1f2; }
   .menu a:last-child { border-bottom: none; }
   .menu a:hover { color: var(--accent); }
 
+  /* ---------- breadcrumbs ---------- */
+  .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 22px; font-size: .86rem; color: var(--muted); }
+  .crumbs a { color: var(--muted); text-decoration: none; font-weight: 600; }
+  .crumbs a:hover { color: var(--accent); }
+  .crumbs .sep { opacity: .5; }
+  .crumbs .here { color: var(--ink); font-weight: 700; }
 
-  /* ---------- bento grid theme (Wadi's pick, 30 Nov) ---------- */
-  body { background: #e9eaed; }
-  header.site { border-bottom: none; }
-  .card { border: none; border-radius: 24px; box-shadow: 0 2px 14px rgba(16,24,40,.06); }
-  .btn { border-radius: 16px; }
-  .badge { background: #fff; }
-  .cambox { border-radius: 20px; }
+  /* ---------- hero ---------- */
+  .hero { text-align: center; padding: clamp(56px, 9vw, 104px) 0 clamp(40px, 6vw, 64px); }
+  .badge { display: inline-block; background: #fff; border: 1px solid var(--line); color: var(--ink); font-weight: 700;
+           font-size: .76rem; letter-spacing: .06em; padding: 7px 15px; border-radius: 999px; text-transform: uppercase; }
+  .hero h1 { font-size: clamp(2.4rem, 6vw, 3.9rem); font-weight: 800; line-height: 1.06; letter-spacing: -.03em; margin-top: 22px; }
+  .hero p { color: var(--muted); font-size: clamp(1rem, 2.4vw, 1.15rem); max-width: 680px; margin: 18px auto 0; }
+
+  /* ---------- sections: open, wide, separated by space (no boxes) ---------- */
+  section.block { padding: clamp(56px, 8vw, 96px) 0 0; }
+  .sec-head { text-align: left; max-width: 760px; margin: 0 0 clamp(34px, 5vw, 56px); }
+  .sec-head h2 { font-size: clamp(1.9rem, 4.4vw, 2.7rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.12; }
+  .sec-head p { color: var(--muted); margin-top: 10px; font-size: 1.02rem; }
+  .card { background: transparent; border: none; border-radius: 0; box-shadow: none; padding: 0; }
+  .card h3 { font-size: .8rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+  /* the working surfaces keep a quiet frame */
+  .demo-grid .card, .card.vizwrap { background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 16px 40px -24px rgba(16,24,40,.18); padding: clamp(20px, 3vw, 30px); }
+  .card .btn { width: 100%; margin-top: 12px; }
+
+  /* camera demo */
+  .demo-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(16px, 3vw, 28px); align-items: start; }
+  .cambox { position: relative; width: 100%; }
+  video { width: 100%; border-radius: 16px; transform: scaleX(-1); background: #0a0a0b; display: block; aspect-ratio: 4/3; object-fit: contain; }
+  canvas#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .big { font-size: clamp(3.6rem, 11vw, 5rem); font-weight: 800; line-height: 1.05; color: var(--accent); text-align: center; margin-top: 6px; }
+  .big.pop { animation: pop .28s ease; }
+  @keyframes pop { 40% { transform: scale(1.12); } }
+  .hint { color: var(--muted); font-size: .9rem; font-weight: 600; margin-top: 12px; min-height: 1.4em; text-align: center; }
+  .hint.on { color: var(--ink); }
+  .modelview { text-align: center; margin-top: 18px; }
+  .modelview canvas { width: 132px; height: 132px; border-radius: 10px; background: #0a0a0b; }
+  .modelview span { display: block; font-size: .78rem; color: var(--muted); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-top: 8px; }
+  .vizwrap canvas { width: 100%; height: auto; display: block; }
+
+  /* gestures: open columns on a hairline */
+  .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: clamp(22px, 3vw, 40px); }
+  .step { border-top: 1px solid var(--line); padding-top: 22px; }
+  .step .num { font-size: 1.9rem; font-weight: 800; line-height: 1; color: #d8d9dd; margin-bottom: 14px; }
+  .step h4 { font-size: 1.05rem; font-weight: 700; margin-bottom: 6px; letter-spacing: -.01em; }
+  .step p { color: var(--muted); font-size: .95rem; }
+
+  /* ---------- footer ---------- */
+  footer.site { margin-top: clamp(64px, 9vw, 110px); background: #101216; color: #e8e9eb; overflow: hidden; }
+  .foot-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 28px; padding: 48px 0 8px; }
+  .foot-grid h5 { font-size: .82rem; letter-spacing: .06em; text-transform: uppercase; color: #fff; margin-bottom: 12px; }
+  .foot-grid a { display: block; color: #b9bdc4; text-decoration: none; font-weight: 600; font-size: .93rem; margin-bottom: 8px; }
+  .foot-grid a:hover { color: #fff; }
+  .foot-grid p { color: #b9bdc4; font-size: .93rem; max-width: 340px; }
+  footer.site .brand { color: #fff; }
+  footer.site .brand .sub { color: #9aa0a8; }
+  footer.site .brand .mark { background: #fff; color: #111; }
+  .wordmark { font-weight: 800; text-align: center; line-height: .95; letter-spacing: .02em;
+              font-size: clamp(3rem, 11.5vw, 9.5rem); color: rgba(255,255,255,.10); user-select: none;
+              white-space: nowrap; margin-bottom: 10px; }
+  .foot-bar { border-top: 1px solid #26292f; padding: 16px 0 20px; display: flex; flex-wrap: wrap; gap: 8px;
+              justify-content: space-between; color: #9aa0a8; font-size: .85rem; }
+
+  /* ---------- reveal on scroll ---------- */
+  .rv { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; }
+  .rv.in { opacity: 1; transform: none; }
 
   /* ---------- fullscreen stage (opt-in; the default layout is untouched) ---------- */
   #stage { position: relative; }
@@ -64,7 +133,7 @@
   #stage.fs-fallback { position: fixed; inset: 0; z-index: 999; overflow: hidden; }
   #stage.fs-mode .demo-grid { display: block; height: 100%; }
   #stage.fs-mode .vizwrap { display: none; }
-  #stage.fs-mode #camcard { position: absolute; inset: 0; padding: 0; background: transparent; box-shadow: none; border-radius: 0; }
+  #stage.fs-mode #camcard { position: absolute; inset: 0; padding: 0; background: transparent; box-shadow: none; border: none; border-radius: 0; }
   #stage.fs-mode #camcard h3 { display: none; }
   #stage.fs-mode .cambox { position: absolute; border-radius: 0; }
   #stage.fs-mode video { width: 100% !important; height: 100% !important; aspect-ratio: auto !important; border-radius: 0; }
@@ -74,90 +143,23 @@
   #stage.fs-mode #start { position: absolute; top: 14px; left: 14px; z-index: 6; width: auto; margin: 0; }
   #stage.fs-mode #fsbtn { position: absolute; top: 72px; left: 14px; z-index: 6; width: auto; margin: 0; }
   #stage.fs-mode #predcard { position: absolute; top: 14px; right: 14px; left: auto; width: min(300px, 44vw); z-index: 7;
-    background: rgba(255,255,255,.97); box-shadow: 0 18px 50px rgba(0,0,0,.45); touch-action: none; cursor: grab; }
+    background: rgba(255,255,255,.97); box-shadow: 0 18px 50px rgba(0,0,0,.45); touch-action: none; cursor: grab; border-radius: var(--radius); padding: clamp(16px, 2.4vw, 24px); }
   #stage.fs-mode #predcard:active { cursor: grabbing; }
   #stage.fs-mode #predcard .big { font-size: clamp(2.4rem, 8vw, 3.4rem); }
   #stage.fs-mode #predcard .modelview canvas { width: 96px; height: 96px; }
-  .modelview { border: none; border-radius: 16px; box-shadow: 0 2px 10px rgba(16,24,40,.08); }
 
-  .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 18px; font-size: .86rem; color: var(--muted); }
-  .crumbs a { color: var(--muted); text-decoration: none; font-weight: 600; }
-  .crumbs a:hover { color: var(--accent); }
-  .crumbs .sep { opacity: .5; }
-  .crumbs .here { color: var(--ink); font-weight: 700; }
-
-  .hero { text-align: center; padding: clamp(32px, 6vw, 60px) 0 clamp(22px, 4vw, 40px); }
-  .badge { display: inline-block; background: var(--accent-soft); color: var(--ink); font-weight: 700;
-           font-size: .78rem; letter-spacing: .05em; padding: 7px 15px; border-radius: 999px; text-transform: uppercase; }
-  .hero h1 { font-size: clamp(1.9rem, 5.4vw, 3.1rem); font-weight: 800; line-height: 1.12; letter-spacing: -.015em; margin-top: 16px; }
-  .hero p { color: var(--muted); font-size: clamp(.98rem, 2.4vw, 1.1rem); max-width: 660px; margin: 14px auto 0; }
-
-  section.block { padding: clamp(36px, 6vw, 64px) 0 0; }
-  .sec-head { text-align: center; max-width: 640px; margin: 0 auto clamp(22px, 4vw, 36px); }
-  .sec-head h2 { font-size: clamp(1.45rem, 4vw, 2.1rem); font-weight: 800; letter-spacing: -.01em; }
-  .sec-head p { color: var(--muted); margin-top: 8px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(16,24,40,.05); padding: clamp(18px, 3vw, 26px); }
-  .card h3 { font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
-
-  .demo-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(14px, 3vw, 26px); align-items: start; }
-  .cambox { position: relative; width: 100%; }
-  video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #0a0a0b; display: block; aspect-ratio: 4/3; object-fit: contain; }
-  canvas#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .big { font-size: clamp(3.6rem, 11vw, 5rem); font-weight: 800; line-height: 1.05; color: var(--accent); text-align: center; margin-top: 6px; }
-  .big.pop { animation: pop .28s ease; }
-  @keyframes pop { 40% { transform: scale(1.12); } }
-  .hint { color: var(--muted); font-size: .9rem; font-weight: 600; margin-top: 12px; min-height: 1.4em; text-align: center; }
-  .hint.on { color: var(--ink); }
-  .card .btn { width: 100%; margin-top: 14px; border-radius: 12px; }
-  .modelview { text-align: center; margin-top: 18px; }
-  .modelview canvas { width: 132px; height: 132px; border-radius: 10px; background: #0a0a0b; }
-  .modelview span { display: block; font-size: .78rem; color: var(--muted); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-top: 8px; }
-
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 2.5vw, 22px); }
-  .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: clamp(12px, 2vw, 20px); }
-  .vizwrap canvas { width: 100%; height: auto; display: block; }
-  .step .num { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--ink);
-               display: grid; place-items: center; font-weight: 800; margin-bottom: 12px; }
-  .step h4 { font-size: 1.02rem; font-weight: 700; margin-bottom: 6px; }
-  .step p { color: var(--muted); font-size: .93rem; }
-
-  footer.site { margin-top: clamp(44px, 7vw, 84px); background: var(--card); border-top: 1px solid var(--line); overflow: hidden; }
-  .foot-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 28px; padding: 40px 0 8px; }
-  .foot-grid h5 { font-size: .82rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
-  .foot-grid a { display: block; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .93rem; margin-bottom: 8px; }
-  .foot-grid a:hover { color: var(--accent); }
-  .foot-grid p { color: var(--muted); font-size: .93rem; max-width: 340px; }
-  .wordmark { font-weight: 800; text-align: center; line-height: .95; letter-spacing: .02em;
-              font-size: clamp(3rem, 11.5vw, 9.5rem); color: var(--accent); opacity: .10; user-select: none;
-              transform: none; white-space: nowrap; margin-bottom: 10px; }
-  .foot-bar { border-top: 1px solid var(--line); padding: 16px 0 20px; display: flex; flex-wrap: wrap; gap: 8px;
-              justify-content: space-between; color: var(--muted); font-size: .85rem; }
-
-  .rv { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; }
-  .rv.in { opacity: 1; transform: none; }
-
-/* ---------- black footer (Wadi, 30 Nov) ---------- */
-  footer.site { background: #101216; border-top: none; color: #e8e9eb; }
-  footer.site .foot-grid h5 { color: #fff; }
-  footer.site .foot-grid a { color: #b9bdc4; }
-  footer.site .foot-grid a:hover { color: #fff; }
-  footer.site .foot-grid p { color: #b9bdc4; }
-  footer.site .brand { color: #fff; }
-  footer.site .brand .sub { color: #9aa0a8; }
-  footer.site .brand .mark { background: #fff; color: #111; }
-  footer.site .wordmark { color: rgba(255,255,255,.10); opacity: 1; }
-  footer.site .foot-bar { border-top: 1px solid #26292f; color: #9aa0a8; }
-  #conf.unsure { color: #b3261e; font-weight: 700; }
-
+  /* ---------- responsive ---------- */
   @media (max-width: 1024px) { .foot-grid { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 860px) {
     .demo-grid { grid-template-columns: 1fr; }
     nav.main a.navlink { display: none; }
-    .grid-3 { grid-template-columns: 1fr; }
   }
   @media (max-width: 620px) {
-    .foot-grid { grid-template-columns: 1fr; }
     .brand .sub { display: none; }
+    nav.main { gap: 10px; }
+    header .btn { white-space: nowrap; }
+    .btn-small { padding: 8px 14px; min-height: 38px; }
+    .foot-grid { grid-template-columns: 1fr; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
@@ -201,16 +203,16 @@
 
   <div class="hero">
     <span class="badge">Bonus feature</span>
-    <h1>Draw in the air —<br>the line stays on camera.</h1>
+    <h1>Draw in the air<br>the line stays on camera.</h1>
     <p>Point with your index finger and your line is drawn right on the camera view, following your fingertip.
-       Fold the finger to lift the pen — pinching thumb and index together works too. Make a fist to wipe everything clean.</p>
+       Fold the finger to lift the pen, pinching thumb and index together works too. Make a fist to wipe everything clean.</p>
   </div>
 
   <section class="block" style="padding-top:8px">
     <div id="stage">
     <div class="demo-grid">
       <div class="card rv" id="camcard">
-        <h3>Camera — draw here</h3>
+        <h3>Camera: draw here</h3>
         <div class="cambox">
           <video id="cam" autoplay playsinline></video>
           <canvas id="overlay" width="640" height="480"></canvas>
@@ -231,7 +233,7 @@
       </div>
     </div>
     <div class="card vizwrap rv" style="margin-top:clamp(14px,3vw,26px)">
-      <h3>Watch the network think — live activations</h3>
+      <h3>Watch the network think: live activations</h3>
       <canvas id="viz" width="1120" height="250"></canvas>
     </div>
     </div>
@@ -244,15 +246,15 @@
     </div>
     <div class="grid-5">
       <div class="card step rv"><div class="num">1</div><h4>Point to draw</h4>
-        <p>Raise your index finger on its own and hold it steady for a moment — the pen starts and follows your fingertip. Pinching thumb to index works too. A hand just passing the camera never draws.</p></div>
+        <p>Raise your index finger on its own and hold it steady for a moment, the pen starts and follows your fingertip. Pinching thumb to index works too. A hand just passing the camera never draws.</p></div>
       <div class="card step rv"><div class="num">2</div><h4>Fold to lift</h4>
-        <p>Fold your index finger (or open the pinch) and drawing stops. Move freely — nothing is drawn until you point again.</p></div>
+        <p>Fold your index finger (or open the pinch) and drawing stops. Move freely, nothing is drawn until you point again.</p></div>
       <div class="card step rv"><div class="num">3</div><h4>Peace to undo</h4>
-        <p>Hold up two fingers (index and middle) for a second, until the ring around your hand fills — the last stroke disappears. Let go early and nothing happens.</p></div>
+        <p>Hold up two fingers (index and middle) for a second, until the ring around your hand fills, the last stroke disappears. Let go early and nothing happens.</p></div>
       <div class="card step rv"><div class="num">4</div><h4>Palm to lock</h4>
-        <p>Show an open palm and hold it — the prediction freezes. Show it again to unlock.</p></div>
+        <p>Show an open palm and hold it, the prediction freezes. Show it again to unlock.</p></div>
       <div class="card step rv"><div class="num">5</div><h4>Fist to clear</h4>
-        <p>Close your hand into a fist and hold it for a full 2 seconds — a ring fills around your hand, and only then does the drawing wipe clean. Open your hand at any point before that and nothing happens.</p></div>
+        <p>Close your hand into a fist and hold it for a full 2 seconds, a ring fills around your hand, and only then does the drawing wipe clean. Open your hand at any point before that and nothing happens.</p></div>
     </div>
   </section>
 </div>
@@ -262,7 +264,7 @@
     <div class="foot-grid">
       <div>
         <a class="brand" href="index.html" style="margin-bottom:12px"><span class="mark">7</span> DigitNet from scratch</a>
-        <p>A neural network written entirely by hand in NumPy for the Programming for AI course project — trained on MNIST, running live in your browser.</p>
+        <p>A neural network written entirely by hand in NumPy for the Programming for AI course project, trained on MNIST, running live in your browser.</p>
       </div>
       <div>
         <h5>Explore</h5>
@@ -315,7 +317,7 @@
 let W = null, B = null;
 fetch('weights.json').then(r => r.json()).then(j => { W = j.weights; B = j.biases; });
 
-// hidden model canvas (280x280) — the small "what the model sees" thumbnail
+// hidden model canvas (280x280), the small "what the model sees" thumbnail
 const cv = document.getElementById('draw'), ctx = cv.getContext('2d');
 ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff';
 const overlay = document.getElementById('overlay'), octx = overlay.getContext('2d');
@@ -440,12 +442,12 @@ function predict() {
   const confEl = document.getElementById('conf');
   if (p.length > 10 && p[10] >= p[top]) {
     big.textContent = '?';
-    confEl.textContent = 'Not a digit — the reject class caught that (' + (p[10] * 100).toFixed(0) + '% sure). Draw a full digit in the centre of the frame.';
+    confEl.textContent = 'Not a digit, the reject class caught that (' + (p[10] * 100).toFixed(0) + '% sure). Draw a full digit in the centre of the frame.';
     confEl.classList.add('unsure');
     lastTop = -1;
   } else if (p[top] < CONF_MIN) {
     big.textContent = '?';
-    confEl.textContent = 'Not sure — best guess is only ' + (p[top] * 100).toFixed(0) + '% confident, so no answer. Draw a clearer digit in the centre of the frame.';
+    confEl.textContent = 'Not sure, best guess is only ' + (p[top] * 100).toFixed(0) + '% confident, so no answer. Draw a clearer digit in the centre of the frame.';
     confEl.classList.add('unsure');
     lastTop = -1;
   } else {
@@ -463,29 +465,29 @@ function predict() {
 // PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
 // FIST (all four fingers folded) held briefly = clear everything.
 //
-// TRACKING RULEBOOK (set 1 Dec 2026 — do not weaken without re-testing):
+// TRACKING RULEBOOK (set 1 Dec 2026, do not weaken without re-testing):
 // R1 Pinch is scale-invariant: gap / dist(wrist, middle-MCP); ON 0.30, OFF 0.46,
 //    and the state must hold 2 frames both ways (no single-frame flicker).
 // R2 Hand loss up to 8 frames keeps the stroke + filters; longer loss closes
 //    the stroke properly (saved + predicted), never silently drops it.
 // R3 Gestures (fist/palm/peace) end any in-progress stroke via endStroke()
-//    before taking over — they never destroy drawn work.
+//    before taking over, they never destroy drawn work.
 // R4 Full landmark model (complexity 1); detection/tracking confidence 0.5.
 // R5 Sends are capped (~30/s) and never queue: a frame arriving while a send
 //    is in flight is dropped, so latency cannot accumulate.
 // R6 Pen point = mirrored midpoint of landmarks 4+8 through a One Euro filter
 //    (1.2, 0.06, 1.0) per axis. Filters reset only on real pen-up, gesture
-//    takeover, or long hand loss — never on single-frame events.
+//    takeover, or long hand loss, never on single-frame events.
 // R7 Display mapping is exact: the video box takes the stream's own aspect
 //    ratio (loadedmetadata), object-fit contain, overlay covers the same box.
 // R8 Every state speaks: the status line always names the current state.
 // R9 POINT is the primary pen: index fingertip alone (finger extended,
 //    middle folded). A pinch makes the two tips hide each other from the
-//    camera — the exact moment tracking stalls — so pinch is only a
+//    camera, the exact moment tracking stalls, so pinch is only a
 //    secondary pen now. Either one holds the pen down; both must release
 //    (2 frames) to lift it.
 // R10 Nothing destructive is instant: FIST clears only after a 2-second
-//    hold, PEACE undoes after 1 second, PALM locks after 0.6 seconds —
+//    hold, PEACE undoes after 1 second, PALM locks after 0.6 seconds, 
 //    each with a progress ring around the hand. Opening the hand (or any
 //    other state) cancels the hold; nothing happens.
 // R11 The pen arms only after the draw pose is held ~0.25s near one spot.
@@ -637,7 +639,7 @@ video.addEventListener('loadedmetadata', () => {
 const status = document.getElementById('status');
 
 // ---- fullscreen stage: camera fills the screen, the prediction card
-// floats on top and can be dragged with mouse or touch. Opt-in only —
+// floats on top and can be dragged with mouse or touch. Opt-in only, 
 // leaving fullscreen restores the normal page exactly as it was. ----
 const stage = document.getElementById('stage');
 const fsbtn = document.getElementById('fsbtn');
@@ -709,7 +711,7 @@ document.getElementById('start').onclick = () => {
       holdCancel();
       lostFrames++;
       if (lostFrames <= 8) {
-        // Brief dropout (a few frames) — keep the stroke and the smoothing
+        // Brief dropout (a few frames), keep the stroke and the smoothing
         // filters, so drawing resumes exactly where it stopped instead of
         // the stroke breaking and the pen jumping.
         renderOverlay(null);
@@ -730,17 +732,17 @@ document.getElementById('start').onclick = () => {
     };
 
     // --- fist = clear, ONLY after a full 3-second hold (R10). Opening the
-    // hand at any point cancels — an accidental fist can never wipe work. ---
+    // hand at any point cancels, an accidental fist can never wipe work. ---
     if (isFist(lm)) {
       endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       renderOverlay(null);
       const p = holdProgress('fist', 2000);
       if (p >= 1 && !fistLatched) {
         fistLatched = true;
-        clearAll('Fist held for 2 seconds — all cleared');
+        clearAll('Fist held for 2 seconds, all cleared');
       } else if (!fistLatched) {
         drawRing(centroid.x, centroid.y, p, 34);
-        status.textContent = 'Clearing in ' + Math.max(1, Math.ceil(2 - p * 2)) + 's — open your hand to cancel'; status.classList.remove('on');
+        status.textContent = 'Clearing in ' + Math.max(1, Math.ceil(2 - p * 2)) + 's, open your hand to cancel'; status.classList.remove('on');
       }
       return;
     }
@@ -756,16 +758,16 @@ document.getElementById('start').onclick = () => {
         locked = !locked;
         if (locked) {
           const b = document.getElementById('big').textContent;
-          document.getElementById('conf').textContent = (b === '–' || b === '?') ? 'Locked — draw something first, then lock it' : 'Locked: ' + b + ' — open palm again to unlock';
+          document.getElementById('conf').textContent = (b === '–' || b === '?') ? 'Locked, draw something first, then lock it' : 'Locked: ' + b + ', open palm again to unlock';
           if (b === '–' || b === '?') locked = false;
         } else {
-          status.textContent = 'Unlocked — prediction live again'; status.classList.remove('on');
+          status.textContent = 'Unlocked, prediction live again'; status.classList.remove('on');
           predict();
         }
         if (locked) { status.textContent = 'Prediction locked'; status.classList.add('on'); }
       } else if (!palmLatched) {
         drawRing(centroid.x, centroid.y, p, 34);
-        status.textContent = locked ? 'Palm — hold to unlock…' : 'Palm — hold to lock…'; status.classList.remove('on');
+        status.textContent = locked ? 'Palm, hold to unlock…' : 'Palm, hold to lock…'; status.classList.remove('on');
       }
       return;
     }
@@ -783,11 +785,11 @@ document.getElementById('start').onclick = () => {
           redrawModel(); rebake(); renderOverlay(null);
           if (strokes.length) predict();
           else { document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; lastTop = -1; drawViz(null); }
-          status.textContent = 'Peace held — last stroke removed'; status.classList.remove('on');
+          status.textContent = 'Peace held, last stroke removed'; status.classList.remove('on');
         } else { status.textContent = 'Nothing to undo'; status.classList.remove('on'); }
       } else if (!peaceLatched) {
         drawRing(centroid.x, centroid.y, p, 34);
-        status.textContent = 'Undo — keep holding…'; status.classList.remove('on');
+        status.textContent = 'Undo, keep holding…'; status.classList.remove('on');
       }
       return;
     }
@@ -823,15 +825,15 @@ document.getElementById('start').onclick = () => {
       renderOverlay(marker);
       if (holdKey === 'arm') {
         drawRing(marker.x, marker.y, Math.min(1, (performance.now() - holdStart) / 250), 20);
-        status.textContent = 'Hold still — starting the pen…'; status.classList.remove('on');
+        status.textContent = 'Hold still, starting the pen…'; status.classList.remove('on');
       } else {
-        status.textContent = 'Pen up — point with your index finger (or pinch) to draw'; status.classList.remove('on');
+        status.textContent = 'Pen up, point with your index finger (or pinch) to draw'; status.classList.remove('on');
       }
       return;
     }
     status.textContent = 'Drawing on camera…'; status.classList.add('on');
 
-    // overlay point (camera space) — the visible line, One Euro filtered
+    // overlay point (camera space), the visible line, One Euro filtered
     const tNow = performance.now();
     smooth = { x: oeX.filter(mx, tNow), y: oeY.filter(my, tNow) };
     current.ov.push({ x: smooth.x * 640, y: smooth.y * 480 });
@@ -858,7 +860,7 @@ document.getElementById('start').onclick = () => {
   status.textContent = 'Camera starting…';
   cam.start().catch(err => {
     status.textContent = 'Camera could not start: ' + (err && err.name === 'NotAllowedError'
-      ? 'permission denied — allow camera access in the browser, then tap Start again. If you opened this page inside WhatsApp, open it in Chrome instead.'
+      ? 'permission denied, allow camera access in the browser, then tap Start again. If you opened this page inside WhatsApp, open it in Chrome instead.'
       : err && err.name === 'NotFoundError'
         ? 'no camera found on this device.'
         : 'please check the camera permission and try again.');
