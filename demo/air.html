@@ -439,7 +439,7 @@ function predict() {
 // PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
 // FIST (all four fingers folded) held briefly = clear everything.
 const PINCH_ON = 0.045, PINCH_OFF = 0.065;
-let penDown = false, smooth = null; oeX.reset(); oeY.reset(), lastMid = null;
+let penDown = false, smooth = null, lastMid = null;
 let lastPredict = 0;
 
 // One Euro filter: heavy smoothing when the hand is still (kills jitter),
@@ -648,8 +648,15 @@ document.getElementById('start').onclick = () => {
     if (tNow - lastPredict > 90) { lastPredict = tNow; predict(); }
   });
   const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 640, height: 480 });
-  cam.start();
   status.textContent = 'Camera starting…';
+  cam.start().catch(err => {
+    status.textContent = 'Camera could not start: ' + (err && err.name === 'NotAllowedError'
+      ? 'permission denied — allow camera access in the browser, then tap Start again. If you opened this page inside WhatsApp, open it in Chrome instead.'
+      : err && err.name === 'NotFoundError'
+        ? 'no camera found on this device.'
+        : 'please check the camera permission and try again.');
+    status.classList.remove('on');
+  });
 };
 </script>
 </body>
