@@ -438,8 +438,12 @@ function predict() {
 // ---- gestures ----
 // PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
 // FIST (all four fingers folded) held briefly = clear everything.
-const PINCH_ON = 0.045, PINCH_OFF = 0.065;
+// Pinch is measured as the thumb–index gap RELATIVE to hand size (wrist to
+// middle-finger base), so it registers the same at any distance from the
+// camera. An absolute gap only worked at one lucky distance.
+const PINCH_ON = 0.30, PINCH_OFF = 0.46;
 let penDown = false, smooth = null, lastMid = null;
+let lostFrames = 0, pinchHold = 0, releaseHold = 0;
 let lastPredict = 0;
 
 // One Euro filter: heavy smoothing when the hand is still (kills jitter),
@@ -461,7 +465,7 @@ function makeOneEuro(minCutoff, beta, dCutoff) {
     }
   };
 }
-const oeX = makeOneEuro(1.6, 0.08, 1.0), oeY = makeOneEuro(1.6, 0.08, 1.0);
+const oeX = makeOneEuro(1.2, 0.06, 1.0), oeY = makeOneEuro(1.2, 0.06, 1.0);
 
 // Finished strokes are baked onto an offscreen canvas once, so each frame
 // only blits them instead of re-stroking every point (shadowBlur is slow).
@@ -544,14 +548,26 @@ const video = document.getElementById('cam');
 const status = document.getElementById('status');
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: matchMedia('(pointer: coarse)').matches ? 0 : 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
   hands.onResults(res => {
     if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
+      lostFrames++;
+      if (lostFrames <= 8) {
+        // Brief dropout (a few frames) — keep the stroke and the smoothing
+        // filters, so drawing resumes exactly where it stopped instead of
+        // the stroke breaking and the pen jumping.
+        renderOverlay(null);
+        status.textContent = 'Hand lost for a moment…'; status.classList.remove('on');
+        return;
+      }
+      if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); }
+      current = null;
       penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null; fistFrames = 0;
       renderOverlay(null);
       status.textContent = 'No hand seen'; status.classList.remove('on');
       return;
     }
+    lostFrames = 0;
     const lm = res.multiHandLandmarks[0];
 
     // --- fist = clear (hold ~0.35s, triggers once until the hand opens) ---
@@ -610,13 +626,19 @@ document.getElementById('start').onclick = () => {
     }
     peaceFrames = 0; peaceLatched = false;
 
-    // --- pinch = draw ---
-    const d = dist(lm[4], lm[8]);
-    if (!penDown && d < PINCH_ON) { penDown = true; current = { ov: [], md: [] }; }
-    else if (penDown && d > PINCH_OFF) {
-      penDown = false;
-      if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
-      current = null;
+    // --- pinch = draw (relative gap + 2-frame hold both ways, so one noisy
+    // frame cannot flick the pen on or off mid-stroke) ---
+    const pinch = dist(lm[4], lm[8]) / Math.max(dist(lm[0], lm[9]), 0.0001);
+    if (!penDown) {
+      pinchHold = pinch < PINCH_ON ? pinchHold + 1 : 0;
+      if (pinchHold >= 2) { penDown = true; pinchHold = 0; releaseHold = 0; current = { ov: [], md: [] }; }
+    } else {
+      releaseHold = pinch > PINCH_OFF ? releaseHold + 1 : 0;
+      if (releaseHold >= 2) {
+        penDown = false; releaseHold = 0;
+        if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
+        current = null;
+      }
     }
 
     const mx = 1 - (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;  // mirrored midpoint
@@ -647,7 +669,8 @@ document.getElementById('start').onclick = () => {
     lastMid = { x: nx, y: ny };
     if (tNow - lastPredict > 90) { lastPredict = tNow; predict(); }
   });
-  const cam = new Camera(video, { onFrame: async () => { await hands.send({ image: video }); }, width: 640, height: 480 });
+  let lastSend = 0;
+  const cam = new Camera(video, { onFrame: async () => { const now = performance.now(); if (now - lastSend < 30) return; lastSend = now; await hands.send({ image: video }); }, width: 640, height: 480 });
   status.textContent = 'Camera starting…';
   cam.start().catch(err => {
     status.textContent = 'Camera could not start: ' + (err && err.name === 'NotAllowedError'
