@@ -231,14 +231,14 @@ async def main():
         r1 = await page.evaluate("(() => { const r = document.getElementById('predcard').getBoundingClientRect(); return { x: r.x, y: r.y }; })()")
         await page.mouse.move(r1["x"] + 40, r1["y"] + 12)
         await page.mouse.down()
-        await page.mouse.move(r1["x"] - 80, r1["y"] + 110, steps=6)
+        await page.mouse.move(r1["x"] - 80, r1["y"] - 110, steps=6)
         await page.mouse.up()
         r2 = await page.evaluate("(() => { const r = document.getElementById('predcard').getBoundingClientRect(); return { x: r.x, y: r.y }; })()")
-        moved = r2["x"] < r1["x"] - 40 and r2["y"] > r1["y"] + 50
+        moved = r2["x"] < r1["x"] - 40 and r2["y"] < r1["y"] - 50
         await page.click("#fsbtn")
         await page.wait_for_timeout(400)
         fs_off = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
-        results.append(("I fullscreen floats + drags prediction card, exit restores",
+        results.append(("I fullscreen bottom bar floats + drags, exit restores",
                         bool(fs_on and pos == "absolute" and moved and fs_off)))
 
         results.append((f"page errors: {errors if errors else 'none'}", not errors))
