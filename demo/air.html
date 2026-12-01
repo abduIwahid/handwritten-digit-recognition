@@ -253,7 +253,7 @@
 
   <section class="block">
     <div class="sec-head rv">
-      <h2>Five gestures, that is all</h2>
+      <h2>Six gestures, that is all</h2>
       <p>Everything happens on the camera view itself.</p>
     </div>
     <div class="grid-5">
@@ -267,6 +267,8 @@
         <p>Show an open palm and hold it, the prediction freezes. Show it again to unlock.</p></div>
       <div class="card step rv"><div class="num">5</div><h4>Fist to clear</h4>
         <p>Close your hand into a fist and hold it for a full 2 seconds, a ring fills around your hand, and only then does the drawing wipe clean. Open your hand at any point before that and nothing happens.</p></div>
+      <div class="card step rv"><div class="num">6</div><h4>Two hands, full screen</h4>
+        <p>Bring both hands together in front of the camera, then open them wide: the demo goes full screen. In full screen, bring both hands in from the sides and close them together to exit. The Full screen button does the same.</p></div>
     </div>
   </section>
 </div>
@@ -577,6 +579,54 @@ function drawRing(x, y, p, r) {
 
 function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
 
+// R12 two-hand fullscreen gesture (Wadi's design, 1 Dec 2026): bring both
+// hands together, then open them wide = enter fullscreen; in fullscreen,
+// bring both hands in from the sides and close them together = exit. The
+// spread must cross within ~1.2s of leaving the start zone, and a 2.5s
+// cooldown after each fire prevents any double trigger.
+let fsGest = { zone: null, t: 0, coolUntil: 0 };
+function palmC(lm) { return { x: (1 - lm[9].x) * 640, y: lm[9].y * 480 }; }   // mirrored, overlay space
+function drawSpread(a, b) {
+  const pa = palmC(a), pb = palmC(b);
+  octx.beginPath(); octx.moveTo(pa.x, pa.y); octx.lineTo(pb.x, pb.y);
+  octx.lineWidth = 3; octx.strokeStyle = 'rgba(255,255,255,.75)'; octx.stroke();
+  for (const p of [pa, pb]) {
+    octx.beginPath(); octx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+    octx.fillStyle = 'rgba(255,255,255,.9)'; octx.fill();
+    octx.lineWidth = 2; octx.strokeStyle = 'rgba(0,0,0,.5)'; octx.stroke();
+  }
+}
+function detectFsGesture(a, b) {
+  const now = performance.now();
+  const d = Math.abs(a[9].x - b[9].x);
+  const inFs = stage.classList.contains('fs-mode');
+  if (now < fsGest.coolUntil) {
+    status.textContent = inFs ? 'Two hands: bring them together to exit full screen' : 'Full screen on'; status.classList.remove('on');
+    return;
+  }
+  if (d < 0.16) {
+    if (fsGest.zone === 'out' && now - fsGest.t < 1200 && inFs) {
+      fsGest.coolUntil = now + 2500; fsGest.zone = null;
+      exitFS();
+      status.textContent = 'Full screen off'; status.classList.remove('on');
+      return;
+    }
+    fsGest.zone = 'in'; fsGest.t = now;
+    status.textContent = inFs ? 'Hands together, close them fully to exit' : 'Hands together, now open them wide'; status.classList.remove('on');
+  } else if (d > 0.42) {
+    if (fsGest.zone === 'in' && now - fsGest.t < 1200 && !inFs) {
+      fsGest.coolUntil = now + 2500; fsGest.zone = null;
+      enterFS();
+      status.textContent = 'Full screen on'; status.classList.remove('on');
+      return;
+    }
+    fsGest.zone = 'out'; fsGest.t = now;
+    status.textContent = inFs ? 'Hands apart, now bring them together to exit' : 'Hands apart, bring them together first'; status.classList.remove('on');
+  } else {
+    status.textContent = inFs ? 'Bring both hands together to exit full screen' : 'Open both hands wide for full screen'; status.classList.remove('on');
+  }
+}
+
 function fingerStates(lm) {
   const wrist = lm[0];
   const F = [[8, 6], [12, 10], [16, 14], [20, 18]];
@@ -727,9 +777,23 @@ predCard.addEventListener('pointerup', () => { fsDrag = null; });
 predCard.addEventListener('pointercancel', () => { fsDrag = null; });
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
-  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
   hands.onResults(res => {
-    if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
+    const all = res.multiHandLandmarks || [];
+    if (all.length >= 2) {
+      // R12: two hands in frame = the fullscreen gesture channel. The pen
+      // rests: any live stroke ends cleanly and holds cancel, so the
+      // gesture can never smear, clear or undo the drawing.
+      holdCancel();
+      if (current) endStroke();
+      smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
+      renderOverlay(null);
+      drawSpread(all[0], all[1]);
+      detectFsGesture(all[0], all[1]);
+      return;
+    }
+    fsGest.zone = null;
+    if (!all.length) {
       holdCancel();
       lostFrames++;
       if (lostFrames <= 8) {
@@ -747,13 +811,13 @@ document.getElementById('start').onclick = () => {
       return;
     }
     lostFrames = 0;
-    const lm = res.multiHandLandmarks[0];
+    const lm = all[0];
     const centroid = {
       x: (1 - lm.reduce((s, p) => s + p.x, 0) / 21) * 640,
       y: (lm.reduce((s, p) => s + p.y, 0) / 21) * 480
     };
 
-    // --- fist = clear, ONLY after a full 3-second hold (R10). Opening the
+    // --- fist = clear, ONLY after a full 2-second hold (R10). Opening the
     // hand at any point cancels, an accidental fist can never wipe work. ---
     if (isFist(lm)) {
       endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;

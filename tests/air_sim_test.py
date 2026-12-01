@@ -104,11 +104,13 @@ window.__makeFist = function(px, py, scale) {
 window.__t = 0;
 performance.now = () => window.__t;   // fake clock: 33ms per fed frame
 window.__feed = function(lm) { window.__t += 33; window.__onResults({ multiHandLandmarks: lm ? [lm] : [] }); };
+window.__feed2 = function(a, b) { window.__t += 33; window.__onResults({ multiHandLandmarks: [a, b] }); };
 window.__reset = function() {
   strokes = []; current = null; penDown = false;
   lostFrames = 0; pinchHold = 0; releaseHold = 0;
   oeX.reset(); oeY.reset(); smooth = null; lastMid = null;
   holdCancel(); fistLatched = false; peaceLatched = false; palmLatched = false;
+  fsGest.zone = null; fsGest.t = 0; fsGest.coolUntil = 0;
 };
 """
 
@@ -240,6 +242,37 @@ async def main():
         fs_off = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
         results.append(("I fullscreen bottom bar floats + drags, exit restores",
                         bool(fs_on and pos == "absolute" and moved and fs_off)))
+
+        # --- J: two-hand gesture: open wide = fullscreen, close = exit (R12);
+        #        a live stroke ends cleanly when the second hand enters ---
+        await ev("__reset()")
+        await ev("for (let i=0;i<12;i++) __feed(__makePoint(0.40, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<6;i++) __feed(__makePoint(0.42 + i*0.01, 0.42, 0.25, 0))")
+        j_pen = await ev("penDown === true && current !== null")
+        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.45,0.42,0.25,0.85,0), __makeHand(0.55,0.42,0.25,0.85,0))")   # together, d=0.10
+        j_safe = await ev("strokes.length === 1 && current === null && penDown === false")
+        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.35,0.42,0.25,0.85,0), __makeHand(0.65,0.42,0.25,0.85,0))")   # mid, d=0.30
+        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")   # wide, d=0.56 -> enter
+        await page.wait_for_timeout(500)   # enterFS awaits the fullscreen promise
+        j_on = await ev("document.getElementById('stage').classList.contains('fs-mode')")
+        await ev("for (let i=0;i<80;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")  # burn the 2.5s cooldown apart
+        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.45,0.42,0.25,0.85,0), __makeHand(0.55,0.42,0.25,0.85,0))")   # close together -> exit
+        await page.wait_for_timeout(300)
+        j_off = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
+        results.append(("J two-hand open = fullscreen, close = exit, stroke safe",
+                        bool(j_pen and j_safe and j_on and j_off)))
+
+        # --- K: no false fires: closing hands outside fullscreen does
+        #        nothing, and a slow open (past the 1.2s window) does nothing ---
+        await ev("__reset()")
+        await ev("for (let i=0;i<5;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")   # apart first
+        await ev("for (let i=0;i<5;i++) __feed2(__makeHand(0.45,0.42,0.25,0.85,0), __makeHand(0.55,0.42,0.25,0.85,0))")   # close: exit attempted while not in fs
+        k_off1 = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
+        await ev("for (let i=0;i<40;i++) __feed2(__makeHand(0.35,0.42,0.25,0.85,0), __makeHand(0.65,0.42,0.25,0.85,0))")  # mid for ~1.3s: window expires
+        await ev("for (let i=0;i<5;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")   # slow open completes
+        k_off2 = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
+        results.append(("K two-hand false fires: none",
+                        bool(k_off1 and k_off2)))
 
         results.append((f"page errors: {errors if errors else 'none'}", not errors))
         await browser.close()
