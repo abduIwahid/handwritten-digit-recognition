@@ -486,7 +486,9 @@ function predict() {
 //    the stroke properly (saved + predicted), never silently drops it.
 // R3 Gestures (fist/palm/peace) end any in-progress stroke via endStroke()
 //    before taking over, they never destroy drawn work.
-// R4 Full landmark model (complexity 1); detection/tracking confidence 0.5.
+// R4 Landmark model + confidences: full model on desktop; on touch
+//    devices the lite model with looser thresholds (R13, see the Start
+//    handler), because a heavy model starves phone tracking.
 // R5 Sends are capped (~30/s) and never queue: a frame arriving while a send
 //    is in flight is dropped, so latency cannot accumulate.
 // R6 Pen point = mirrored midpoint of landmarks 4+8 through a One Euro filter
@@ -777,7 +779,17 @@ predCard.addEventListener('pointerup', () => { fsDrag = null; });
 predCard.addEventListener('pointercancel', () => { fsDrag = null; });
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
-  hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  // R13 (1 Dec 2026, Wadi's phone report): the full model at 0.5/0.5 made
+  // phone tracking fragile. On a phone GPU the heavy model runs slowly,
+  // frames blur, tracking confidence dips below 0.5, and the strict palm
+  // detector must re-acquire the hand, which only works for a perfectly
+  // presented palm ("only an obvious hand gets picked"). Fix: touch
+  // devices get the lite landmark model (much faster, so less blur) and
+  // looser thresholds, so a tracked hand is held through dips (0.3) and
+  // re-detection accepts less-than-perfect hands (0.4). Desktops keep the
+  // full model and the original precision.
+  const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  hands.setOptions({ maxNumHands: 2, modelComplexity: coarsePointer ? 0 : 1, minDetectionConfidence: 0.4, minTrackingConfidence: 0.3 });
   hands.onResults(res => {
     const all = res.multiHandLandmarks || [];
     if (all.length >= 2) {
