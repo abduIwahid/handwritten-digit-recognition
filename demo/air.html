@@ -80,7 +80,7 @@
 
   .demo-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: clamp(14px, 3vw, 26px); align-items: start; }
   .cambox { position: relative; width: 100%; }
-  video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #0a0a0b; display: block; aspect-ratio: 4/3; object-fit: cover; }
+  video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #0a0a0b; display: block; aspect-ratio: 4/3; object-fit: contain; }
   canvas#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .big { font-size: clamp(3.6rem, 11vw, 5rem); font-weight: 800; line-height: 1.05; color: var(--accent); text-align: center; margin-top: 6px; }
   .big.pop { animation: pop .28s ease; }
@@ -438,6 +438,23 @@ function predict() {
 // ---- gestures ----
 // PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
 // FIST (all four fingers folded) held briefly = clear everything.
+//
+// TRACKING RULEBOOK (set 1 Dec 2026 — do not weaken without re-testing):
+// R1 Pinch is scale-invariant: gap / dist(wrist, middle-MCP); ON 0.30, OFF 0.46,
+//    and the state must hold 2 frames both ways (no single-frame flicker).
+// R2 Hand loss up to 8 frames keeps the stroke + filters; longer loss closes
+//    the stroke properly (saved + predicted), never silently drops it.
+// R3 Gestures (fist/palm/peace) end any in-progress stroke via endStroke()
+//    before taking over — they never destroy drawn work.
+// R4 Full landmark model (complexity 1); detection/tracking confidence 0.5.
+// R5 Sends are capped (~30/s) and never queue: a frame arriving while a send
+//    is in flight is dropped, so latency cannot accumulate.
+// R6 Pen point = mirrored midpoint of landmarks 4+8 through a One Euro filter
+//    (1.2, 0.06, 1.0) per axis. Filters reset only on real pen-up, gesture
+//    takeover, or long hand loss — never on single-frame events.
+// R7 Display mapping is exact: the video box takes the stream's own aspect
+//    ratio (loadedmetadata), object-fit contain, overlay covers the same box.
+// R8 Every state speaks: the status line always names the current state.
 // Pinch is measured as the thumb–index gap RELATIVE to hand size (wrist to
 // middle-finger base), so it registers the same at any distance from the
 // camera. An absolute gap only worked at one lucky distance.
@@ -481,6 +498,13 @@ function rebake() {
 }
 let strokes = [], current = null;         // strokes: { ov: camera-space pts, md: model-space pts }
 let fistFrames = 0, fistLatched = false;
+
+// The one and only way a stroke ends (R2/R3): a stroke with real length is
+// saved, baked and predicted; a tap with no length is discarded.
+function endStroke() {
+  if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
+  current = null; penDown = false;
+}
 
 function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
 
@@ -545,6 +569,11 @@ function renderOverlay(marker) {
 }
 
 const video = document.getElementById('cam');
+// R7: the box must match the stream's real aspect, or the overlay (drawn in
+// full-frame coordinates) drifts away from the visible hand.
+video.addEventListener('loadedmetadata', () => {
+  if (video.videoWidth && video.videoHeight) video.style.aspectRatio = video.videoWidth + ' / ' + video.videoHeight;
+});
 const status = document.getElementById('status');
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
@@ -560,9 +589,8 @@ document.getElementById('start').onclick = () => {
         status.textContent = 'Hand lost for a moment…'; status.classList.remove('on');
         return;
       }
-      if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); }
-      current = null;
-      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null; fistFrames = 0;
+      endStroke();
+      smooth = null; oeX.reset(); oeY.reset(); lastMid = null; fistFrames = 0;
       renderOverlay(null);
       status.textContent = 'No hand seen'; status.classList.remove('on');
       return;
@@ -572,7 +600,7 @@ document.getElementById('start').onclick = () => {
 
     // --- fist = clear (hold ~0.35s, triggers once until the hand opens) ---
     if (isFist(lm)) {
-      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
+      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       fistFrames++;
       renderOverlay(null);
       if (fistFrames >= 10 && !fistLatched) {
@@ -587,7 +615,7 @@ document.getElementById('start').onclick = () => {
 
     // --- open palm = lock / unlock the prediction (hold ~0.4s) ---
     if (isPalm(lm)) {
-      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
+      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       palmFrames++;
       renderOverlay(null);
       if (palmFrames >= 12 && !palmLatched) {
@@ -609,7 +637,7 @@ document.getElementById('start').onclick = () => {
 
     // --- peace sign = undo last stroke (hold ~0.3s) ---
     if (isPeace(lm)) {
-      penDown = false; smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
+      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       peaceFrames++;
       renderOverlay(null);
       if (peaceFrames >= 8 && !peaceLatched) {
@@ -634,11 +662,7 @@ document.getElementById('start').onclick = () => {
       if (pinchHold >= 2) { penDown = true; pinchHold = 0; releaseHold = 0; current = { ov: [], md: [] }; }
     } else {
       releaseHold = pinch > PINCH_OFF ? releaseHold + 1 : 0;
-      if (releaseHold >= 2) {
-        penDown = false; releaseHold = 0;
-        if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
-        current = null;
-      }
+      if (releaseHold >= 2) { releaseHold = 0; endStroke(); }
     }
 
     const mx = 1 - (lm[4].x + lm[8].x) / 2, my = (lm[4].y + lm[8].y) / 2;  // mirrored midpoint
@@ -669,8 +693,13 @@ document.getElementById('start').onclick = () => {
     lastMid = { x: nx, y: ny };
     if (tNow - lastPredict > 90) { lastPredict = tNow; predict(); }
   });
-  let lastSend = 0;
-  const cam = new Camera(video, { onFrame: async () => { const now = performance.now(); if (now - lastSend < 30) return; lastSend = now; await hands.send({ image: video }); }, width: 640, height: 480 });
+  let lastSend = 0, sending = false;
+  const cam = new Camera(video, { onFrame: async () => {
+    const now = performance.now();
+    if (sending || now - lastSend < 30) return;   // R5: cap rate, never queue
+    sending = true; lastSend = now;
+    try { await hands.send({ image: video }); } finally { sending = false; }
+  }, width: 640, height: 480 });
   status.textContent = 'Camera starting…';
   cam.start().catch(err => {
     status.textContent = 'Camera could not start: ' + (err && err.name === 'NotAllowedError'
