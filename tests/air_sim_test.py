@@ -84,11 +84,31 @@ window.__makePoint = function(px, py, scale, noise) {
   lm[11] = lm[10]; lm[13] = lm[14]; lm[15] = lm[16]; lm[17] = lm[18]; lm[19] = lm[20];
   return lm;
 };
-window.__feed = function(lm) { window.__onResults({ multiHandLandmarks: lm ? [lm] : [] }); };
+window.__makeFist = function(px, py, scale) {
+  const lm = [];
+  for (let i = 0; i < 21; i++) lm.push({ x: px, y: py, z: 0 });
+  const wrist = { x: px, y: py + scale * 1.55, z: 0 };
+  const mcp9  = { x: px, y: py + scale * 0.55, z: 0 };
+  lm[0] = wrist; lm[9] = mcp9;
+  const finger = (dx, tipIdx, pipIdx) => {
+    const top = { x: mcp9.x + dx, y: mcp9.y - scale * 0.5, z: 0 };
+    lm[pipIdx] = { x: wrist.x + (top.x - wrist.x) * 0.55, y: wrist.y + (top.y - wrist.y) * 0.55, z: 0 };
+    lm[tipIdx] = { x: wrist.x + (top.x - wrist.x) * 0.45, y: wrist.y + (top.y - wrist.y) * 0.45, z: 0 };
+  };
+  finger(0.0, 8, 6); finger(0.03, 12, 10); finger(0.06, 16, 14); finger(0.09, 20, 18);
+  lm[5] = lm[6]; lm[7] = lm[6]; lm[11] = lm[10]; lm[13] = lm[14]; lm[15] = lm[16]; lm[17] = lm[18]; lm[19] = lm[20];
+  lm[4] = { x: px - scale * 0.2, y: py + scale * 0.3, z: 0 };
+  lm[1] = lm[2] = lm[3] = lm[4];
+  return lm;
+};
+window.__t = 0;
+performance.now = () => window.__t;   // fake clock: 33ms per fed frame
+window.__feed = function(lm) { window.__t += 33; window.__onResults({ multiHandLandmarks: lm ? [lm] : [] }); };
 window.__reset = function() {
   strokes = []; current = null; penDown = false;
   lostFrames = 0; pinchHold = 0; releaseHold = 0;
   oeX.reset(); oeY.reset(); smooth = null; lastMid = null;
+  holdCancel(); fistLatched = false; peaceLatched = false; palmLatched = false;
 };
 """
 
@@ -119,22 +139,22 @@ async def main():
         a_ok = True
         for scale in (0.12, 0.25, 0.45):
             await ev("__reset()")
-            await ev(f"for (let i=0;i<3;i++) __feed(__makeHand(0.5, 0.42, {scale}, 0.20, 0))")
+            await ev(f"for (let i=0;i<10;i++) __feed(__makeHand(0.5, 0.42, {scale}, 0.20, 0))")
             down = await ev("penDown")
-            await ev(f"for (let i=0;i<3;i++) __feed(__makeHand(0.5, 0.42, {scale}, 0.85, 0))")
+            await ev(f"for (let i=0;i<5;i++) __feed(__makeHand(0.5, 0.42, {scale}, 0.85, 0))")
             n = await ev("strokes.length")
             a_ok = a_ok and down and n == 1
         results.append(("A pinch engages at all hand scales", a_ok))
 
         # --- B: dropout grace + long-loss close ---
         await ev("__reset()")
-        await ev("for (let i=0;i<5;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.20, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.20, 0))")
         await ev("for (let i=0;i<5;i++) __feed(null)")
         kept = await ev("current !== null && penDown === true")
-        await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.20, 0))")
-        await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.85, 0))")
+        await ev("for (let i=0;i<4;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.20, 0))")
+        await ev("for (let i=0;i<5;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.85, 0))")
         one = await ev("strokes.length")
-        await ev("for (let i=0;i<4;i++) __feed(__makeHand(0.5, 0.42, 0.25, 0.20, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.5, 0.42, 0.25, 0.20, 0))")
         await ev("for (let i=0;i<12;i++) __feed(null)")
         closed = await ev("strokes.length")
         gone = await ev("current === null")
@@ -155,13 +175,14 @@ async def main():
         await ev("__reset()")
         await ev("for (let i=0;i<20;i++) __feed(__makeHand(0.5, 0.42, 0.25, i%2 ? 0.36 : 0.28, 0))")
         never = await ev("penDown === false")
-        await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.5, 0.42, 0.25, 0.25, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.5, 0.42, 0.25, 0.25, 0))")
         engages = await ev("penDown === true")
         results.append(("D flicker never toggles pen, steady pinch engages", bool(never and engages)))
 
         # --- E: fast stroke continuity ---
         await ev("__reset()")
-        await ev("for (let i=0;i<=8;i++) __feed(__makeHand(0.30 + i*0.05, 0.42, 0.25, 0.20, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.30, 0.42, 0.25, 0.20, 0))");
+        await ev("for (let i=1;i<=8;i++) __feed(__makeHand(0.30 + i*0.05, 0.42, 0.25, 0.20, 0))")
         maxgap = await ev("""
           (() => { const pts = current.md; let m = 0;
             for (let i=1;i<pts.length;i++) m = Math.max(m, Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y));
@@ -171,13 +192,36 @@ async def main():
 
         # --- F: POINT mode draws without any pinch (R9) ---
         await ev("__reset()")
-        await ev("for (let i=0;i<3;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
         pdown = await ev("penDown")
         await ev("for (let i=0;i<4;i++) __feed(__makePoint(0.47, 0.42, 0.25, 0))")
-        await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.85, 0))")  # open hand = pen up
+        await ev("for (let i=0;i<5;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.85, 0))")  # open hand = pen up
         pstrokes = await ev("strokes.length")
         pup = await ev("penDown === false")
         results.append(("F point mode draws, open hand lifts pen", bool(pdown and pstrokes == 1 and pup)))
+
+        # --- G: fist clear needs a full unbroken 3s hold; opening cancels ---
+        await ev("__reset()")
+        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<5;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.85, 0))")
+        g0 = await ev("strokes.length")
+        await ev("for (let i=0;i<45;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # ~1.5s
+        g1 = await ev("strokes.length")
+        await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.85, 0))")  # open = cancel
+        await ev("for (let i=0;i<45;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # ~1.5s more, restarted
+        g2 = await ev("strokes.length")
+        await ev("for (let i=0;i<55;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # unbroken total ~3.3s
+        g3 = await ev("strokes.length")
+        results.append(("G fist: 1.5s no clear, cancel resets, full 3s clears",
+                        bool(g0 == 1 and g1 == 1 and g2 == 1 and g3 == 0)))
+
+        # --- H: a finger sweeping past never draws; a steady point does ---
+        await ev("__reset()")
+        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.20 + i*0.06, 0.42, 0.25, 0))")
+        h_never = await ev("penDown === false && strokes.length === 0")
+        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.74, 0.42, 0.25, 0))")
+        h_down = await ev("penDown === true")
+        results.append(("H sweeping finger never draws, steady point does", bool(h_never and h_down)))
 
         results.append((f"page errors: {errors if errors else 'none'}", not errors))
         await browser.close()

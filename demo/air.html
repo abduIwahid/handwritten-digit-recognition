@@ -220,15 +220,15 @@
     </div>
     <div class="grid-5">
       <div class="card step rv"><div class="num">1</div><h4>Point to draw</h4>
-        <p>Raise your index finger on its own — the pen follows your fingertip and your line appears on the camera. Pinching thumb to index works too.</p></div>
+        <p>Raise your index finger on its own and hold it steady for a moment — the pen starts and follows your fingertip. Pinching thumb to index works too. A hand just passing the camera never draws.</p></div>
       <div class="card step rv"><div class="num">2</div><h4>Fold to lift</h4>
         <p>Fold your index finger (or open the pinch) and drawing stops. Move freely — nothing is drawn until you point again.</p></div>
       <div class="card step rv"><div class="num">3</div><h4>Peace to undo</h4>
-        <p>Hold up two fingers (index and middle) for a moment — the last stroke disappears.</p></div>
+        <p>Hold up two fingers (index and middle) for a second, until the ring around your hand fills — the last stroke disappears. Let go early and nothing happens.</p></div>
       <div class="card step rv"><div class="num">4</div><h4>Palm to lock</h4>
         <p>Show an open palm and hold it — the prediction freezes. Show it again to unlock.</p></div>
       <div class="card step rv"><div class="num">5</div><h4>Fist to clear</h4>
-        <p>Close your hand into a fist and hold it — the whole drawing wipes clean.</p></div>
+        <p>Close your hand into a fist and hold it for a full 3 seconds — a ring fills around your hand, and only then does the drawing wipe clean. Open your hand at any point before that and nothing happens.</p></div>
     </div>
   </section>
 </div>
@@ -460,6 +460,13 @@ function predict() {
 //    camera — the exact moment tracking stalls — so pinch is only a
 //    secondary pen now. Either one holds the pen down; both must release
 //    (2 frames) to lift it.
+// R10 Nothing destructive is instant: FIST clears only after a 3-second
+//    hold, PEACE undoes after 1 second, PALM locks after 0.6 seconds —
+//    each with a progress ring around the hand. Opening the hand (or any
+//    other state) cancels the hold; nothing happens.
+// R11 The pen arms only after the draw pose is held ~0.25s near one spot.
+//    A hand sweeping past the camera, or a finger crossing the frame by
+//    accident, can never start a stroke.
 // Pinch is measured as the thumb–index gap RELATIVE to hand size (wrist to
 // middle-finger base), so it registers the same at any distance from the
 // camera. An absolute gap only worked at one lucky distance.
@@ -502,13 +509,32 @@ function rebake() {
   bctx.shadowBlur = 0;
 }
 let strokes = [], current = null;         // strokes: { ov: camera-space pts, md: model-space pts }
-let fistFrames = 0, fistLatched = false;
+let fistLatched = false;
 
 // The one and only way a stroke ends (R2/R3): a stroke with real length is
 // saved, baked and predicted; a tap with no length is discarded.
 function endStroke() {
   if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
   current = null; penDown = false;
+}
+
+// Hold-to-confirm (R10/R11): a gesture must be held for its full duration
+// while a ring fills around the hand. Any other state cancels the hold.
+let holdKey = null, holdStart = 0, armAnchor = null;
+function holdProgress(key, durMs) {
+  const now = performance.now();
+  if (holdKey !== key) { holdKey = key; holdStart = now; return 0; }
+  return Math.min(1, (now - holdStart) / durMs);
+}
+function holdCancel() { holdKey = null; holdStart = 0; armAnchor = null; }
+function drawRing(x, y, p, r) {
+  r = r || 30;
+  octx.beginPath(); octx.arc(x, y, r, 0, Math.PI * 2);
+  octx.lineWidth = 5; octx.lineCap = 'round'; octx.strokeStyle = 'rgba(255,255,255,.35)'; octx.stroke();
+  octx.beginPath(); octx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
+  octx.strokeStyle = '#ffffff'; octx.stroke();
+  octx.beginPath(); octx.arc(x, y, r + 9, 0, Math.PI * 2);
+  octx.lineWidth = 1.5; octx.strokeStyle = 'rgba(0,0,0,.35)'; octx.stroke();
 }
 
 function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
@@ -534,7 +560,7 @@ function redrawModel() {
     ctx.stroke();
   }
 }
-let peaceFrames = 0, peaceLatched = false, palmFrames = 0, palmLatched = false;
+let peaceLatched = false, palmLatched = false;
 
 function isFist(lm) {
   const wrist = lm[0];
@@ -585,6 +611,7 @@ document.getElementById('start').onclick = () => {
   hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
   hands.onResults(res => {
     if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) {
+      holdCancel();
       lostFrames++;
       if (lostFrames <= 8) {
         // Brief dropout (a few frames) — keep the stroke and the smoothing
@@ -595,35 +622,41 @@ document.getElementById('start').onclick = () => {
         return;
       }
       endStroke();
-      smooth = null; oeX.reset(); oeY.reset(); lastMid = null; fistFrames = 0;
+      smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       renderOverlay(null);
       status.textContent = 'No hand seen'; status.classList.remove('on');
       return;
     }
     lostFrames = 0;
     const lm = res.multiHandLandmarks[0];
+    const centroid = {
+      x: (1 - lm.reduce((s, p) => s + p.x, 0) / 21) * 640,
+      y: (lm.reduce((s, p) => s + p.y, 0) / 21) * 480
+    };
 
-    // --- fist = clear (hold ~0.35s, triggers once until the hand opens) ---
+    // --- fist = clear, ONLY after a full 3-second hold (R10). Opening the
+    // hand at any point cancels — an accidental fist can never wipe work. ---
     if (isFist(lm)) {
       endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
-      fistFrames++;
       renderOverlay(null);
-      if (fistFrames >= 10 && !fistLatched) {
+      const p = holdProgress('fist', 3000);
+      if (p >= 1 && !fistLatched) {
         fistLatched = true;
-        clearAll('Fist — cleared. Open your hand to draw again');
+        clearAll('Fist held for 3 seconds — all cleared');
       } else if (!fistLatched) {
-        status.textContent = 'Fist… hold to clear'; status.classList.remove('on');
+        drawRing(centroid.x, centroid.y, p, 34);
+        status.textContent = 'Clearing in ' + Math.max(1, Math.ceil(3 - p * 3)) + 's — open your hand to cancel'; status.classList.remove('on');
       }
       return;
     }
-    fistFrames = 0; fistLatched = false;
+    fistLatched = false;
 
-    // --- open palm = lock / unlock the prediction (hold ~0.4s) ---
+    // --- open palm = lock / unlock the prediction (0.6s hold, R10) ---
     if (isPalm(lm)) {
       endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
-      palmFrames++;
       renderOverlay(null);
-      if (palmFrames >= 12 && !palmLatched) {
+      const p = holdProgress('palm', 600);
+      if (p >= 1 && !palmLatched) {
         palmLatched = true;
         locked = !locked;
         if (locked) {
@@ -635,54 +668,70 @@ document.getElementById('start').onclick = () => {
           predict();
         }
         if (locked) { status.textContent = 'Prediction locked'; status.classList.add('on'); }
-      } else if (!palmLatched) { status.textContent = locked ? 'Palm… hold to unlock' : 'Palm… hold to lock'; status.classList.remove('on'); }
+      } else if (!palmLatched) {
+        drawRing(centroid.x, centroid.y, p, 34);
+        status.textContent = locked ? 'Palm — hold to unlock…' : 'Palm — hold to lock…'; status.classList.remove('on');
+      }
       return;
     }
-    palmFrames = 0; palmLatched = false;
+    palmLatched = false;
 
     // --- peace sign = undo last stroke (hold ~0.3s) ---
     if (isPeace(lm)) {
       endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
-      peaceFrames++;
       renderOverlay(null);
-      if (peaceFrames >= 8 && !peaceLatched) {
+      const p = holdProgress('peace', 1000);
+      if (p >= 1 && !peaceLatched) {
         peaceLatched = true;
         if (strokes.length) {
           strokes.pop();
           redrawModel(); rebake(); renderOverlay(null);
           if (strokes.length) predict();
           else { document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; lastTop = -1; drawViz(null); }
-          status.textContent = 'Peace — last stroke removed'; status.classList.remove('on');
+          status.textContent = 'Peace held — last stroke removed'; status.classList.remove('on');
         } else { status.textContent = 'Nothing to undo'; status.classList.remove('on'); }
-      } else if (!peaceLatched) { status.textContent = 'Peace… hold to undo'; status.classList.remove('on'); }
+      } else if (!peaceLatched) {
+        drawRing(centroid.x, centroid.y, p, 34);
+        status.textContent = 'Undo — keep holding…'; status.classList.remove('on');
+      }
       return;
     }
-    peaceFrames = 0; peaceLatched = false;
+    peaceLatched = false;
 
     // --- draw: POINT (index fingertip, R9) or PINCH (secondary). The pen
-    // point follows whichever pen is active; 2-frame holds both ways, so
-    // one noisy frame cannot flick the pen on or off mid-stroke. ---
+    // arms only after the pose is held ~0.25s near one spot (R11), so a
+    // hand passing the camera by accident never starts a stroke. ---
     const fs = fingerStates(lm);
     const pointing = fs[0] > 1.18 && fs[1] < 1.05;
     const pinch = dist(lm[4], lm[8]) / Math.max(dist(lm[0], lm[9]), 0.0001);
     const wantDown = pointing || pinch < PINCH_ON;
     const wantUp = !pointing && pinch > PINCH_OFF;
-    if (!penDown) {
-      pinchHold = wantDown ? pinchHold + 1 : 0;
-      if (pinchHold >= 2) { penDown = true; pinchHold = 0; releaseHold = 0; current = { ov: [], md: [] }; }
-    } else {
-      releaseHold = wantUp ? releaseHold + 1 : 0;
-      if (releaseHold >= 2) { releaseHold = 0; endStroke(); }
-    }
-
     const mx = pointing ? 1 - lm[8].x : 1 - (lm[4].x + lm[8].x) / 2;   // mirrored pen point
     const my = pointing ? lm[8].y : (lm[4].y + lm[8].y) / 2;
     const marker = { x: mx * 640, y: my * 480 };
 
     if (!penDown) {
+      if (wantDown) {
+        if (holdKey !== 'arm' || !armAnchor || Math.hypot(mx - armAnchor.x, my - armAnchor.y) > 0.05) {
+          holdKey = 'arm'; holdStart = performance.now(); armAnchor = { x: mx, y: my };
+        } else if (performance.now() - holdStart >= 250) {
+          penDown = true; releaseHold = 0; current = { ov: [], md: [] }; holdCancel();
+        }
+      } else holdCancel();
+    } else {
+      releaseHold = wantUp ? releaseHold + 1 : 0;
+      if (releaseHold >= 2) { releaseHold = 0; endStroke(); }
+    }
+
+    if (!penDown) {
       smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       renderOverlay(marker);
-      status.textContent = 'Pen up — point with your index finger (or pinch) to draw'; status.classList.remove('on');
+      if (holdKey === 'arm') {
+        drawRing(marker.x, marker.y, Math.min(1, (performance.now() - holdStart) / 250), 20);
+        status.textContent = 'Hold still — starting the pen…'; status.classList.remove('on');
+      } else {
+        status.textContent = 'Pen up — point with your index finger (or pinch) to draw'; status.classList.remove('on');
+      }
       return;
     }
     status.textContent = 'Drawing on camera…'; status.classList.add('on');
