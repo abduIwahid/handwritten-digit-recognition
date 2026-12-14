@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Air Writing: Handwritten Digit Recognition</title>
-<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Point with your index finger to draw right on the camera view (a pinch works too), make a fist to clear. The from-scratch NumPy network predicts.">
+<meta name="description" content="Bonus demo: draw digits in the air with your webcam. Pinch your thumb and index finger together to draw right on the camera view, make a fist to clear. The from-scratch NumPy network predicts.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -211,8 +211,8 @@
 <div class="fluid">
   <div class="hero">
     <h1>Draw in the air<br>the line stays on camera.</h1>
-    <p>Point with your index finger and your line is drawn right on the camera view, following your fingertip.
-       Fold the finger to lift the pen, pinching thumb and index together works too. Make a fist to wipe everything clean.</p>
+    <p>Pinch your thumb and index finger together and your line is drawn right on the camera view, following the pinch.
+       Open the pinch to lift the pen. Make a fist to wipe everything clean.</p>
   </div>
 
   <section class="block" style="padding-top:8px">
@@ -248,22 +248,14 @@
 
   <section class="block">
     <div class="sec-head rv">
-      <h2>Six gestures, that is all</h2>
+      <h2>Two gestures, that is all</h2>
       <p>Everything happens on the camera view itself.</p>
     </div>
     <div class="grid-5">
-      <div class="card step rv"><div class="num">1</div><h4>Point to draw</h4>
-        <p>Raise your index finger on its own and hold it steady for a moment, the pen starts and follows your fingertip. Pinching thumb to index works too. A hand just passing the camera never draws.</p></div>
-      <div class="card step rv"><div class="num">2</div><h4>Fold to lift</h4>
-        <p>Fold your index finger (or open the pinch) and drawing stops. Move freely, nothing is drawn until you point again.</p></div>
-      <div class="card step rv"><div class="num">3</div><h4>Peace to undo</h4>
-        <p>Hold up two fingers (index and middle) for a second, until the ring around your hand fills, the last stroke disappears. Let go early and nothing happens.</p></div>
-      <div class="card step rv"><div class="num">4</div><h4>Palm to lock</h4>
-        <p>Show an open palm and hold it, the prediction freezes. Show it again to unlock.</p></div>
-      <div class="card step rv"><div class="num">5</div><h4>Fist to clear</h4>
-        <p>Close your hand into a fist and hold it for a full 2 seconds, a ring fills around your hand, and only then does the drawing wipe clean. Open your hand at any point before that and nothing happens.</p></div>
-      <div class="card step rv"><div class="num">6</div><h4>Two hands, full screen</h4>
-        <p>Bring both hands together in front of the camera, then open them wide: the demo goes full screen. In full screen, bring both hands in from the sides and close them together to exit. The Full screen button does the same.</p></div>
+      <div class="card step rv"><div class="num">1</div><h4>Pinch to draw</h4>
+        <p>Bring your thumb and index finger together and hold the pinch steady for a moment, the pen starts and follows the pinch point. Open the pinch to lift the pen, move freely, then pinch again for the next stroke. A hand just passing the camera never draws.</p></div>
+      <div class="card step rv"><div class="num">2</div><h4>Fist to clear</h4>
+        <p>Close your hand into a fist and hold it, a ring fills around your hand, and only then does the drawing wipe clean. Open your hand at any point before the ring fills and nothing happens.</p></div>
     </div>
   </section>
 </div>
@@ -337,7 +329,7 @@ function clearAll(msg) {
   if (typeof rebake === 'function') rebake();
   document.getElementById('big').textContent = '–';
   document.getElementById('conf').textContent = 'Prediction appears here';
-  lastTop = -1; locked = false; drawViz(null);
+  lastTop = -1; drawViz(null);
   if (msg) { status.textContent = msg; status.classList.add('on'); }
 }
 document.getElementById('clear').onclick = () => clearAll('Cleared');
@@ -437,10 +429,9 @@ function drawViz(acts) {
 drawViz(null);
 
 let lastTop = -1;
-let locked = false;
 const CONF_MIN = 0.80;   // below 80% confidence the model refuses to answer
 function predict() {
-  if (!W || locked) return;
+  if (!W) return;
   const inp = toInput(); if (!inp) return;
   const r = forward(inp);
   const p = r.p;
@@ -470,44 +461,45 @@ function predict() {
   drawViz(r.acts);
 }
 
-// ---- gestures ----
-// PINCH (thumb tip 4 + index tip 8 close) = pen down, line drawn ON the camera overlay.
+// ---- gestures (only two, Wadi's order 14 Dec 2026) ----
+// PINCH (thumb tip 4 + index tip 8 together) = pen down, line drawn ON
+// the camera overlay. Open the pinch = pen up.
 // FIST (all four fingers folded) held briefly = clear everything.
+// Point-to-draw, palm lock, peace undo and the two-hand fullscreen
+// gesture were removed; fullscreen is the button only.
 //
-// TRACKING RULEBOOK (set 1 Dec 2026, do not weaken without re-testing):
-// R1 Pinch is scale-invariant: gap / dist(wrist, middle-MCP); ON 0.30, OFF 0.46,
-//    and the state must hold 2 frames both ways (no single-frame flicker).
-// R2 Hand loss up to 8 frames keeps the stroke + filters; longer loss closes
-//    the stroke properly (saved + predicted), never silently drops it.
-// R3 Gestures (fist/palm/peace) end any in-progress stroke via endStroke()
-//    before taking over, they never destroy drawn work.
-// R4 Landmark model + confidences: full model on desktop; on touch
-//    devices the lite model with looser thresholds (R13, see the Start
-//    handler), because a heavy model starves phone tracking.
-// R5 Sends are capped (~30/s) and never queue: a frame arriving while a send
-//    is in flight is dropped, so latency cannot accumulate.
-// R6 Pen point = mirrored midpoint of landmarks 4+8 through a One Euro filter
-//    (1.2, 0.06, 1.0) per axis. Filters reset only on real pen-up, gesture
-//    takeover, or long hand loss, never on single-frame events.
-// R7 Display mapping is exact: the video box takes the stream's own aspect
-//    ratio (loadedmetadata), object-fit contain, overlay covers the same box.
+// TRACKING RULEBOOK (rewritten 14 Dec 2026, supersedes R9/R10/R12):
+// R1 Pinch is scale-invariant: gap / dist(wrist, middle-MCP); ON 0.32,
+//    OFF 0.50, and the state must hold 2 frames both ways (hysteresis,
+//    no single-frame flicker).
+// R2 Hand loss up to 8 frames keeps the stroke + filters; longer loss
+//    closes the stroke properly (saved + predicted), never drops it.
+// R3 A fist ends any in-progress stroke via endStroke() before its hold
+//    starts, so it never destroys drawn work by accident.
+// R4 One hand only (maxNumHands 1). Desktop: full landmark model
+//    (complexity 1), detection/tracking confidence 0.5/0.5. Touch
+//    devices: lite model (complexity 0, faster, less blur), 0.4/0.3.
+// R5 Sends are capped (~30/s) and never queue: a frame arriving while a
+//    send is in flight is dropped, so latency cannot accumulate. The
+//    camera is requested at 1280x720 for sharper landmarks.
+// R6 Pen point = mirrored midpoint of landmarks 4+8 through a One Euro
+//    filter (minCutoff 1.0, beta 0.08) per axis, then extrapolated by
+//    the smoothed velocity x ~40ms (clamped) to cancel pipeline lag.
+//    Moves under 1.5px (overlay space) are ignored (dead-zone), so a
+//    still hand lays no jitter points. Filters reset only on real
+//    pen-up, fist takeover, or long hand loss.
+// R7 Display mapping is exact: the video box takes the stream's own
+//    aspect ratio (loadedmetadata), object-fit contain, overlay covers
+//    the same box.
 // R8 Every state speaks: the status line always names the current state.
-// R9 POINT is the primary pen: index fingertip alone (finger extended,
-//    middle folded). A pinch makes the two tips hide each other from the
-//    camera, the exact moment tracking stalls, so pinch is only a
-//    secondary pen now. Either one holds the pen down; both must release
-//    (2 frames) to lift it.
-// R10 Nothing destructive is instant: FIST clears only after a 2-second
-//    hold, PEACE undoes after 1 second, PALM locks after 0.6 seconds, 
-//    each with a progress ring around the hand. Opening the hand (or any
-//    other state) cancels the hold; nothing happens.
-// R11 The pen arms only after the draw pose is held ~0.25s near one spot.
-//    A hand sweeping past the camera, or a finger crossing the frame by
-//    accident, can never start a stroke.
-// Pinch is measured as the thumb–index gap RELATIVE to hand size (wrist to
-// middle-finger base), so it registers the same at any distance from the
-// camera. An absolute gap only worked at one lucky distance.
-const PINCH_ON = 0.30, PINCH_OFF = 0.46;
+// R9 The pen arms only after the pinch is held ~150ms near one spot, so
+//    a hand sweeping past the camera never starts a stroke. A pinch is
+//    deliberate, so the delay stays short.
+// R10 FIST clears only after a 1.2-second hold with a progress ring
+//    around the hand. Opening the hand cancels; nothing happens.
+// Pinch is measured as the thumb-index gap RELATIVE to hand size (wrist
+// to middle-finger base), so it registers the same at any distance.
+const PINCH_ON = 0.32, PINCH_OFF = 0.50;
 let penDown = false, smooth = null, lastMid = null;
 let lostFrames = 0, pinchHold = 0, releaseHold = 0;
 let lastPredict = 0;
@@ -519,6 +511,7 @@ function makeOneEuro(minCutoff, beta, dCutoff) {
   const alpha = (cutoff, dt) => { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); };
   return {
     reset() { xPrev = null; dxPrev = 0; },
+    vel() { return dxPrev; },   // smoothed velocity, units/second
     filter(x, t) {
       if (xPrev === null) { xPrev = x; tPrev = t; return x; }
       const dt = Math.max(1 / 240, Math.min(0.1, (t - tPrev) / 1000)); tPrev = t;
@@ -531,7 +524,7 @@ function makeOneEuro(minCutoff, beta, dCutoff) {
     }
   };
 }
-const oeX = makeOneEuro(1.2, 0.06, 1.0), oeY = makeOneEuro(1.2, 0.06, 1.0);
+const oeX = makeOneEuro(1.0, 0.08, 1.0), oeY = makeOneEuro(1.0, 0.08, 1.0);
 
 // Finished strokes are baked onto an offscreen canvas once, so each frame
 // only blits them instead of re-stroking every point (shadowBlur is slow).
@@ -548,14 +541,16 @@ function rebake() {
 let strokes = [], current = null;         // strokes: { ov: camera-space pts, md: model-space pts }
 let fistLatched = false;
 
-// The one and only way a stroke ends (R2/R3): a stroke with real length is
-// saved, baked and predicted; a tap with no length is discarded.
+// The one and only way a stroke ends (R2/R3): the stroke is saved, baked
+// and predicted. Even a single point counts: with the dead-zone (R6) a
+// perfectly still pinch lays one point, and a deliberate pinch is never
+// a tap to discard.
 function endStroke() {
-  if (current && current.ov.length > 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
+  if (current && current.ov.length >= 1) { strokes.push(current); rebake(); predict(); lastPredict = performance.now(); }
   current = null; penDown = false;
 }
 
-// Hold-to-confirm (R10/R11): a gesture must be held for its full duration
+// Hold-to-confirm (R9/R10): a gesture must be held for its full duration
 // while a ring fills around the hand. Any other state cancels the hold.
 let holdKey = null, holdStart = 0, armAnchor = null;
 function holdProgress(key, durMs) {
@@ -575,77 +570,6 @@ function drawRing(x, y, p, r) {
 }
 
 function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
-
-// R12 two-hand fullscreen gesture (Wadi's design, 1 Dec 2026): bring both
-// hands together, then open them wide = enter fullscreen; in fullscreen,
-// bring both hands in from the sides and close them together = exit. The
-// spread must cross within ~1.2s of leaving the start zone, and a 2.5s
-// cooldown after each fire prevents any double trigger.
-let fsGest = { zone: null, t: 0, coolUntil: 0 };
-function palmC(lm) { return { x: (1 - lm[9].x) * 640, y: lm[9].y * 480 }; }   // mirrored, overlay space
-function drawSpread(a, b) {
-  const pa = palmC(a), pb = palmC(b);
-  octx.beginPath(); octx.moveTo(pa.x, pa.y); octx.lineTo(pb.x, pb.y);
-  octx.lineWidth = 3; octx.strokeStyle = 'rgba(255,255,255,.75)'; octx.stroke();
-  for (const p of [pa, pb]) {
-    octx.beginPath(); octx.arc(p.x, p.y, 12, 0, Math.PI * 2);
-    octx.fillStyle = 'rgba(255,255,255,.9)'; octx.fill();
-    octx.lineWidth = 2; octx.strokeStyle = 'rgba(0,0,0,.5)'; octx.stroke();
-  }
-}
-function detectFsGesture(a, b) {
-  const now = performance.now();
-  const d = Math.abs(a[9].x - b[9].x);
-  const inFs = stage.classList.contains('fs-mode');
-  if (now < fsGest.coolUntil) {
-    status.textContent = inFs ? 'Two hands: bring them together to exit full screen' : 'Full screen on'; status.classList.remove('on');
-    return;
-  }
-  if (d < 0.16) {
-    if (fsGest.zone === 'out' && now - fsGest.t < 1200 && inFs) {
-      fsGest.coolUntil = now + 2500; fsGest.zone = null;
-      exitFS();
-      status.textContent = 'Full screen off'; status.classList.remove('on');
-      return;
-    }
-    fsGest.zone = 'in'; fsGest.t = now;
-    status.textContent = inFs ? 'Hands together, close them fully to exit' : 'Hands together, now open them wide'; status.classList.remove('on');
-  } else if (d > 0.42) {
-    if (fsGest.zone === 'in' && now - fsGest.t < 1200 && !inFs) {
-      fsGest.coolUntil = now + 2500; fsGest.zone = null;
-      enterFS();
-      status.textContent = 'Full screen on'; status.classList.remove('on');
-      return;
-    }
-    fsGest.zone = 'out'; fsGest.t = now;
-    status.textContent = inFs ? 'Hands apart, now bring them together to exit' : 'Hands apart, bring them together first'; status.classList.remove('on');
-  } else {
-    status.textContent = inFs ? 'Bring both hands together to exit full screen' : 'Open both hands wide for full screen'; status.classList.remove('on');
-  }
-}
-
-function fingerStates(lm) {
-  const wrist = lm[0];
-  const F = [[8, 6], [12, 10], [16, 14], [20, 18]];
-  return F.map(([tip, pip]) => dist(lm[tip], wrist) / Math.max(dist(lm[pip], wrist), 0.0001));  // >1 extended, <1 folded
-}
-function isPeace(lm) { const f = fingerStates(lm); return f[0] > 1.12 && f[1] > 1.12 && f[2] < 1.05 && f[3] < 1.05; }
-function isPalm(lm) { const f = fingerStates(lm); return f.every(v => v > 1.15); }
-function redrawModel() {
-  ctx.clearRect(0, 0, 280, 280);
-  for (const st of strokes) {
-    const pts = st.md;
-    if (pts.length < 2) continue;
-    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
-      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
-    }
-    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
-    ctx.stroke();
-  }
-}
-let peaceLatched = false, palmLatched = false;
 
 function isFist(lm) {
   const wrist = lm[0];
@@ -774,34 +698,24 @@ predCard.addEventListener('pointerup', () => { fsDrag = null; });
 predCard.addEventListener('pointercancel', () => { fsDrag = null; });
 document.getElementById('start').onclick = () => {
   const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
-  // R13 (1 Dec 2026, Wadi's phone report): the full model at 0.5/0.5 made
-  // phone tracking fragile. On a phone GPU the heavy model runs slowly,
-  // frames blur, tracking confidence dips below 0.5, and the strict palm
-  // detector must re-acquire the hand, which only works for a perfectly
-  // presented palm ("only an obvious hand gets picked"). Fix: touch
-  // devices get the lite landmark model (much faster, so less blur) and
-  // looser thresholds, so a tracked hand is held through dips (0.3) and
-  // re-detection accepts less-than-perfect hands (0.4). Desktops keep the
-  // full model and the original precision.
+  // R4 (14 Dec 2026): one hand only, so the tracker spends all its
+  // budget on the drawing hand. Desktop gets the full landmark model
+  // at 0.5/0.5 confidence. Touch devices get the lite model (much
+  // faster on a phone GPU, so less frame blur) with looser thresholds
+  // (detection 0.4, tracking 0.3), so a tracked hand survives dips and
+  // re-detection accepts less-than-perfect hands.
   const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  hands.setOptions({ maxNumHands: 2, modelComplexity: coarsePointer ? 0 : 1, minDetectionConfidence: 0.4, minTrackingConfidence: 0.3 });
+  hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: coarsePointer ? 0 : 1,
+    minDetectionConfidence: coarsePointer ? 0.4 : 0.5,
+    minTrackingConfidence: coarsePointer ? 0.3 : 0.5
+  });
   hands.onResults(res => {
     const all = res.multiHandLandmarks || [];
-    if (all.length >= 2) {
-      // R12: two hands in frame = the fullscreen gesture channel. The pen
-      // rests: any live stroke ends cleanly and holds cancel, so the
-      // gesture can never smear, clear or undo the drawing.
-      holdCancel();
-      if (current) endStroke();
-      smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
-      renderOverlay(null);
-      drawSpread(all[0], all[1]);
-      detectFsGesture(all[0], all[1]);
-      return;
-    }
-    fsGest.zone = null;
     if (!all.length) {
       holdCancel();
+      pinchHold = 0;
       lostFrames++;
       if (lostFrames <= 8) {
         // Brief dropout (a few frames), keep the stroke and the smoothing
@@ -824,92 +738,43 @@ document.getElementById('start').onclick = () => {
       y: (lm.reduce((s, p) => s + p.y, 0) / 21) * 480
     };
 
-    // --- fist = clear, ONLY after a full 2-second hold (R10). Opening the
+    // --- fist = clear, ONLY after a 1.2-second hold (R10). Opening the
     // hand at any point cancels, an accidental fist can never wipe work. ---
     if (isFist(lm)) {
-      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
+      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null; pinchHold = 0;
       renderOverlay(null);
-      const p = holdProgress('fist', 2000);
+      const p = holdProgress('fist', 1200);
       if (p >= 1 && !fistLatched) {
         fistLatched = true;
-        clearAll('Fist held for 2 seconds, all cleared');
+        clearAll('Fist held, all cleared');
       } else if (!fistLatched) {
         drawRing(centroid.x, centroid.y, p, 34);
-        status.textContent = 'Clearing in ' + Math.max(1, Math.ceil(2 - p * 2)) + 's, open your hand to cancel'; status.classList.remove('on');
+        status.textContent = 'Clearing in ' + Math.max(1, Math.ceil(1.2 - p * 1.2)) + 's, open your hand to cancel'; status.classList.remove('on');
       }
       return;
     }
     fistLatched = false;
 
-    // --- open palm = lock / unlock the prediction (0.6s hold, R10) ---
-    if (isPalm(lm)) {
-      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
-      renderOverlay(null);
-      const p = holdProgress('palm', 600);
-      if (p >= 1 && !palmLatched) {
-        palmLatched = true;
-        locked = !locked;
-        if (locked) {
-          const b = document.getElementById('big').textContent;
-          document.getElementById('conf').textContent = (b === '–' || b === '?') ? 'Locked, draw something first, then lock it' : 'Locked: ' + b + ', open palm again to unlock';
-          if (b === '–' || b === '?') locked = false;
-        } else {
-          status.textContent = 'Unlocked, prediction live again'; status.classList.remove('on');
-          predict();
-        }
-        if (locked) { status.textContent = 'Prediction locked'; status.classList.add('on'); }
-      } else if (!palmLatched) {
-        drawRing(centroid.x, centroid.y, p, 34);
-        status.textContent = locked ? 'Palm, hold to unlock…' : 'Palm, hold to lock…'; status.classList.remove('on');
-      }
-      return;
-    }
-    palmLatched = false;
-
-    // --- peace sign = undo last stroke (hold ~0.3s) ---
-    if (isPeace(lm)) {
-      endStroke(); smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
-      renderOverlay(null);
-      const p = holdProgress('peace', 1000);
-      if (p >= 1 && !peaceLatched) {
-        peaceLatched = true;
-        if (strokes.length) {
-          strokes.pop();
-          redrawModel(); rebake(); renderOverlay(null);
-          if (strokes.length) predict();
-          else { document.getElementById('big').textContent = '–'; document.getElementById('conf').textContent = 'Prediction appears here'; lastTop = -1; drawViz(null); }
-          status.textContent = 'Peace held, last stroke removed'; status.classList.remove('on');
-        } else { status.textContent = 'Nothing to undo'; status.classList.remove('on'); }
-      } else if (!peaceLatched) {
-        drawRing(centroid.x, centroid.y, p, 34);
-        status.textContent = 'Undo, keep holding…'; status.classList.remove('on');
-      }
-      return;
-    }
-    peaceLatched = false;
-
-    // --- draw: POINT (index fingertip, R9) or PINCH (secondary). The pen
-    // arms only after the pose is held ~0.25s near one spot (R11), so a
-    // hand passing the camera by accident never starts a stroke. ---
-    const fs = fingerStates(lm);
-    const pointing = fs[0] > 1.18 && fs[1] < 1.05;
+    // --- draw: PINCH only (R1). The pinch must hold 2 frames to engage
+    // and 2 frames open to lift (hysteresis), and the pen arms only
+    // after the pinch is held ~150ms near one spot (R9), so a hand
+    // passing the camera by accident never starts a stroke. ---
     const pinch = dist(lm[4], lm[8]) / Math.max(dist(lm[0], lm[9]), 0.0001);
-    const wantDown = pointing || pinch < PINCH_ON;
-    const wantUp = !pointing && pinch > PINCH_OFF;
-    const mx = pointing ? 1 - lm[8].x : 1 - (lm[4].x + lm[8].x) / 2;   // mirrored pen point
-    const my = pointing ? lm[8].y : (lm[4].y + lm[8].y) / 2;
+    const mx = 1 - (lm[4].x + lm[8].x) / 2;   // mirrored pinch midpoint
+    const my = (lm[4].y + lm[8].y) / 2;
     const marker = { x: mx * 640, y: my * 480 };
+    pinchHold = pinch < PINCH_ON ? pinchHold + 1 : 0;
 
     if (!penDown) {
-      if (wantDown) {
+      if (pinchHold >= 2) {
         if (holdKey !== 'arm' || !armAnchor || Math.hypot(mx - armAnchor.x, my - armAnchor.y) > 0.05) {
           holdKey = 'arm'; holdStart = performance.now(); armAnchor = { x: mx, y: my };
-        } else if (performance.now() - holdStart >= 250) {
+        } else if (performance.now() - holdStart >= 150) {
           penDown = true; releaseHold = 0; current = { ov: [], md: [] }; holdCancel();
         }
       } else holdCancel();
     } else {
-      releaseHold = wantUp ? releaseHold + 1 : 0;
+      releaseHold = pinch > PINCH_OFF ? releaseHold + 1 : 0;
       if (releaseHold >= 2) { releaseHold = 0; endStroke(); }
     }
 
@@ -917,19 +782,31 @@ document.getElementById('start').onclick = () => {
       smooth = null; oeX.reset(); oeY.reset(); lastMid = null;
       renderOverlay(marker);
       if (holdKey === 'arm') {
-        drawRing(marker.x, marker.y, Math.min(1, (performance.now() - holdStart) / 250), 20);
-        status.textContent = 'Hold still, starting the pen…'; status.classList.remove('on');
+        drawRing(marker.x, marker.y, Math.min(1, (performance.now() - holdStart) / 150), 20);
+        status.textContent = 'Hold the pinch, starting the pen…'; status.classList.remove('on');
       } else {
-        status.textContent = 'Pen up, point with your index finger (or pinch) to draw'; status.classList.remove('on');
+        status.textContent = 'Pen up, pinch thumb and index together to draw'; status.classList.remove('on');
       }
       return;
     }
     status.textContent = 'Drawing on camera…'; status.classList.add('on');
 
-    // overlay point (camera space), the visible line, One Euro filtered
+    // Overlay point (camera space), One Euro filtered, then extrapolated
+    // by the smoothed velocity x ~40ms (clamped) so the visible line
+    // sits under the fingers instead of trailing the pipeline lag (R6).
     const tNow = performance.now();
-    smooth = { x: oeX.filter(mx, tNow), y: oeY.filter(my, tNow) };
-    current.ov.push({ x: smooth.x * 640, y: smooth.y * 480 });
+    const fx = oeX.filter(mx, tNow), fy = oeY.filter(my, tNow);
+    let px = fx + oeX.vel() * 0.04, py = fy + oeY.vel() * 0.04;
+    const ex = px - fx, ey = py - fy, em = Math.hypot(ex, ey);
+    if (em > 0.03) { px = fx + ex / em * 0.03; py = fy + ey / em * 0.03; }
+    smooth = { x: px, y: py };
+    const ovPt = { x: smooth.x * 640, y: smooth.y * 480 };
+    const lastOv = current.ov[current.ov.length - 1];
+    if (lastOv && Math.hypot(ovPt.x - lastOv.x, ovPt.y - lastOv.y) < 1.5) {
+      renderOverlay(marker);   // dead-zone: still hand lays no jitter points
+      return;
+    }
+    current.ov.push(ovPt);
     renderOverlay(marker);
 
     // model point (central 70% of the frame -> 280x280 model canvas)
@@ -949,7 +826,7 @@ document.getElementById('start').onclick = () => {
     if (sending || now - lastSend < 30) return;   // R5: cap rate, never queue
     sending = true; lastSend = now;
     try { await hands.send({ image: video }); } finally { sending = false; }
-  }, width: 640, height: 480 });
+  }, width: 1280, height: 720 });
   status.textContent = 'Camera starting…';
   cam.start().catch(err => {
     status.textContent = 'Camera could not start: ' + (err && err.name === 'NotAllowedError'

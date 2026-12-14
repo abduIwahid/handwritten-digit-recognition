@@ -9,6 +9,11 @@ handler with scripted landmark streams and asserts the tracking rules:
   C  a still pinched hand draws a tight point cluster (jitter precision)
   D  pinch values flickering around the threshold never toggle the pen
   E  a fast stroke has no teleport gaps
+  F  POINT pose no longer draws (pinch is the only pen, 14 Dec 2026)
+  G  fist clears only after a full unbroken 1.2s hold; opening cancels
+  H  a pinched hand sweeping past never draws; a steady pinch does
+  I  fullscreen button floats the prediction card; drag moves it
+  J  tracker options: one hand, 1280x720 camera request
 
 Run:  python3 tests/air_sim_test.py        (needs the demo served on :8077)
 """
@@ -21,7 +26,7 @@ from playwright.async_api import async_playwright
 HANDS_STUB = """
 window.Hands = class {
   constructor(o) {}
-  setOptions(o) {}
+  setOptions(o) { window.__handsOpts = o; }
   onResults(cb) { window.__onResults = cb; }
   async send(x) {}
 };
@@ -109,8 +114,7 @@ window.__reset = function() {
   strokes = []; current = null; penDown = false;
   lostFrames = 0; pinchHold = 0; releaseHold = 0;
   oeX.reset(); oeY.reset(); smooth = null; lastMid = null;
-  holdCancel(); fistLatched = false; peaceLatched = false; palmLatched = false;
-  fsGest.zone = null; fsGest.t = 0; fsGest.coolUntil = 0;
+  holdCancel(); fistLatched = false;
 };
 """
 
@@ -192,38 +196,36 @@ async def main():
         """)
         results.append((f"E fast stroke max point gap {maxgap:.0f}px (< 70px)", 0 <= maxgap < 70))
 
-        # --- F: POINT mode draws without any pinch (R9) ---
+        # --- F: POINT pose must NOT draw any more (pinch only) ---
         await ev("__reset()")
-        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
-        pdown = await ev("penDown")
-        await ev("for (let i=0;i<4;i++) __feed(__makePoint(0.47, 0.42, 0.25, 0))")
-        await ev("for (let i=0;i<5;i++) __feed(__makeHand(0.47, 0.42, 0.25, 0.85, 0))")  # open hand = pen up
-        pstrokes = await ev("strokes.length")
-        pup = await ev("penDown === false")
-        results.append(("F point mode draws, open hand lifts pen", bool(pdown and pstrokes == 1 and pup)))
+        await ev("for (let i=0;i<15;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
+        f_never = await ev("penDown === false && strokes.length === 0 && current === null")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.20, 0))")
+        f_pinch = await ev("penDown === true")
+        results.append(("F point pose never draws, pinch does", bool(f_never and f_pinch)))
 
-        # --- G: fist clear needs a full unbroken 3s hold; opening cancels ---
+        # --- G: fist clear needs a full unbroken 1.2s hold; opening cancels ---
         await ev("__reset()")
-        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.45, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.20, 0))")
         await ev("for (let i=0;i<5;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.85, 0))")
         g0 = await ev("strokes.length")
-        await ev("for (let i=0;i<45;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # ~1.5s
+        await ev("for (let i=0;i<20;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # ~0.66s
         g1 = await ev("strokes.length")
         await ev("for (let i=0;i<3;i++) __feed(__makeHand(0.45, 0.42, 0.25, 0.85, 0))")  # open = cancel
-        await ev("for (let i=0;i<45;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # ~1.5s more, restarted
+        await ev("for (let i=0;i<20;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # ~0.66s, restarted
         g2 = await ev("strokes.length")
-        await ev("for (let i=0;i<55;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # unbroken total ~3.3s
+        await ev("for (let i=0;i<25;i++) __feed(__makeFist(0.45, 0.42, 0.25))")        # unbroken total ~1.49s
         g3 = await ev("strokes.length")
-        results.append(("G fist: short hold no clear, cancel resets, full 2s clears",
+        results.append(("G fist: short hold no clear, cancel resets, full 1.2s clears",
                         bool(g0 == 1 and g1 == 1 and g2 == 1 and g3 == 0)))
 
-        # --- H: a finger sweeping past never draws; a steady point does ---
+        # --- H: a pinched hand sweeping past never draws; steady pinch does ---
         await ev("__reset()")
-        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.20 + i*0.06, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.20 + i*0.06, 0.42, 0.25, 0.20, 0))")
         h_never = await ev("penDown === false && strokes.length === 0")
-        await ev("for (let i=0;i<10;i++) __feed(__makePoint(0.74, 0.42, 0.25, 0))")
+        await ev("for (let i=0;i<10;i++) __feed(__makeHand(0.74, 0.42, 0.25, 0.20, 0))")
         h_down = await ev("penDown === true")
-        results.append(("H sweeping finger never draws, steady point does", bool(h_never and h_down)))
+        results.append(("H sweeping pinch never draws, steady pinch does", bool(h_never and h_down)))
 
         # --- I: fullscreen stage floats the prediction card; drag moves it ---
         await page.click("#fsbtn")
@@ -243,36 +245,11 @@ async def main():
         results.append(("I fullscreen bottom bar floats + drags, exit restores",
                         bool(fs_on and pos == "absolute" and moved and fs_off)))
 
-        # --- J: two-hand gesture: open wide = fullscreen, close = exit (R12);
-        #        a live stroke ends cleanly when the second hand enters ---
-        await ev("__reset()")
-        await ev("for (let i=0;i<12;i++) __feed(__makePoint(0.40, 0.42, 0.25, 0))")
-        await ev("for (let i=0;i<6;i++) __feed(__makePoint(0.42 + i*0.01, 0.42, 0.25, 0))")
-        j_pen = await ev("penDown === true && current !== null")
-        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.45,0.42,0.25,0.85,0), __makeHand(0.55,0.42,0.25,0.85,0))")   # together, d=0.10
-        j_safe = await ev("strokes.length === 1 && current === null && penDown === false")
-        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.35,0.42,0.25,0.85,0), __makeHand(0.65,0.42,0.25,0.85,0))")   # mid, d=0.30
-        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")   # wide, d=0.56 -> enter
-        await page.wait_for_timeout(500)   # enterFS awaits the fullscreen promise
-        j_on = await ev("document.getElementById('stage').classList.contains('fs-mode')")
-        await ev("for (let i=0;i<80;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")  # burn the 2.5s cooldown apart
-        await ev("for (let i=0;i<4;i++) __feed2(__makeHand(0.45,0.42,0.25,0.85,0), __makeHand(0.55,0.42,0.25,0.85,0))")   # close together -> exit
-        await page.wait_for_timeout(300)
-        j_off = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
-        results.append(("J two-hand open = fullscreen, close = exit, stroke safe",
-                        bool(j_pen and j_safe and j_on and j_off)))
-
-        # --- K: no false fires: closing hands outside fullscreen does
-        #        nothing, and a slow open (past the 1.2s window) does nothing ---
-        await ev("__reset()")
-        await ev("for (let i=0;i<5;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")   # apart first
-        await ev("for (let i=0;i<5;i++) __feed2(__makeHand(0.45,0.42,0.25,0.85,0), __makeHand(0.55,0.42,0.25,0.85,0))")   # close: exit attempted while not in fs
-        k_off1 = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
-        await ev("for (let i=0;i<40;i++) __feed2(__makeHand(0.35,0.42,0.25,0.85,0), __makeHand(0.65,0.42,0.25,0.85,0))")  # mid for ~1.3s: window expires
-        await ev("for (let i=0;i<5;i++) __feed2(__makeHand(0.22,0.42,0.25,0.85,0), __makeHand(0.78,0.42,0.25,0.85,0))")   # slow open completes
-        k_off2 = await ev("!document.getElementById('stage').classList.contains('fs-mode')")
-        results.append(("K two-hand false fires: none",
-                        bool(k_off1 and k_off2)))
+        # --- J: tracker options: one hand only, 1280x720 camera ---
+        opts = await ev("window.__handsOpts")
+        cam = await ev("({ w: window.__camOpts.width, h: window.__camOpts.height })")
+        results.append(("J maxNumHands 1, camera 1280x720",
+                        bool(opts and opts.get("maxNumHands") == 1 and cam["w"] == 1280 and cam["h"] == 720)))
 
         results.append((f"page errors: {errors if errors else 'none'}", not errors))
         await browser.close()
