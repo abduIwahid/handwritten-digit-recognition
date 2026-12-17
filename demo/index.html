@@ -324,7 +324,7 @@
       </div>
     </div>
     <div class="stats">
-      <div class="stat"><b id="accHero">98.96%</b><span>Test accuracy</span></div>
+      <div class="stat"><b id="accHero">98.97%</b><span>Test accuracy</span></div>
       <div class="stat"><b>109,451</b><span>Parameters learned</span></div>
       <div class="stat"><b>189,000</b><span>Training images + augmented + junk</span></div>
       <div class="stat"><b>0</b><span>ML libraries used</span></div>
@@ -392,7 +392,7 @@
       <p>Measured on the 10,000-image MNIST test set, images the network never saw during training.</p>
     </div>
     <div class="results-grid">
-      <div class="card result rv"><b>98.96%</b><span>Overall test accuracy (9,896 / 10,000 correct)</span></div>
+      <div class="card result rv"><b>98.97%</b><span>Overall test accuracy (9,897 / 10,000 correct)</span></div>
       <div class="card result rv"><b>99.65%</b><span>Best digit, 1, the easiest to recognise</span></div>
       <div class="card result rv"><b>97.76%</b><span>Hardest digit, 5, often confused with 3</span></div>
     </div>
@@ -507,8 +507,8 @@ for (let d = 0; d < 10; d++) {
   row.innerHTML = `<span class="d">${d}</span><div class="track"><div class="fill"></div></div><span class="p">0%</span>`;
   barsEl.appendChild(row);
 }
-fetch('weights.json').then(r => r.json()).then(j => {
-  MODELS = j.models; W = MODELS[MODELS.length-1].weights; B = MODELS[MODELS.length-1].biases;
+Promise.all(['weights-part0.txt','weights-part1.txt','weights-part2.txt','weights-part3.txt','weights-part4.txt','weights-part5.txt'].map(u=>fetch(u).then(r=>r.text()))).then(a=>JSON.parse(a.join(''))).then(j => {
+  MODELS = j.models.map(m=>({biases:m.biases,weights:m.weights.map(w=>{if(!w.data)return w;const bin=atob(w.data),rows=[];for(let i=0;i<w.shape[0];i++){const row=[];for(let k=0;k<w.shape[1];k++){let v=bin.charCodeAt(i*w.shape[1]+k);if(v>127)v-=256;row.push(v*w.scale);}rows.push(row);}return rows;})})); W = MODELS[MODELS.length-1].weights; B = MODELS[MODELS.length-1].biases;
   document.getElementById('accHero').textContent = (j.test_accuracy * 100).toFixed(2) + '%';
 });
 

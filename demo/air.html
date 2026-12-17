@@ -316,7 +316,7 @@
 })();
 
 let W = null, B = null, MODELS = null;
-fetch('weights.json').then(r => r.json()).then(j => { MODELS = j.models; W = MODELS[MODELS.length-1].weights; B = MODELS[MODELS.length-1].biases; });
+Promise.all(['weights-part0.txt','weights-part1.txt','weights-part2.txt','weights-part3.txt','weights-part4.txt','weights-part5.txt'].map(u=>fetch(u).then(r=>r.text()))).then(a=>JSON.parse(a.join(''))).then(j => { MODELS = j.models.map(m=>({biases:m.biases,weights:m.weights.map(w=>{if(!w.data)return w;const bin=atob(w.data),rows=[];for(let i=0;i<w.shape[0];i++){const row=[];for(let k=0;k<w.shape[1];k++){let v=bin.charCodeAt(i*w.shape[1]+k);if(v>127)v-=256;row.push(v*w.scale);}rows.push(row);}return rows;})})); W = MODELS[MODELS.length-1].weights; B = MODELS[MODELS.length-1].biases; });
 
 // hidden model canvas (280x280), the small "what the model sees" thumbnail
 const cv = document.getElementById('draw'), ctx = cv.getContext('2d');
