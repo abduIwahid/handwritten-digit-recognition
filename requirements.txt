@@ -1,0 +1,6 @@
+# Training / evaluation (src/) and the walkthrough notebook.
+numpy
+Pillow      # src/train_v3.py renders synthetic non-digits with PIL
+matplotlib  # notebooks/training_walkthrough.ipynb plots
+# tests/air_sim_test.py additionally needs playwright; it is not
+# required to train or run the model, so it is not listed here.

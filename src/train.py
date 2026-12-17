@@ -26,6 +26,7 @@ MNIST_PATH = os.path.join(ROOT, "data", "mnist.npz")
 def load_mnist():
     if not os.path.exists(MNIST_PATH):
         print("Downloading MNIST ...")
+        os.makedirs(os.path.dirname(MNIST_PATH), exist_ok=True)
         urllib.request.urlretrieve(MNIST_URL, MNIST_PATH)
     d = np.load(MNIST_PATH)
     x_train = d["x_train"].reshape(-1, 784).astype(np.float32) / 255.0

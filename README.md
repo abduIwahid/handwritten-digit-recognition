@@ -33,6 +33,7 @@ Bonus: `demo/air.html` — draw in the air in front of your webcam (hand trackin
 ```
 src/neural_network.py   the from-scratch network (forward, backprop, training)
 src/train.py            downloads MNIST, trains, exports weights
+src/train_v3.py         current model: adds the 11th "not a digit" class
 src/evaluate.py         test accuracy, per-digit accuracy, confusion matrix
 notebooks/              step-by-step training walkthrough with graphs
 demo/                   live drawing demo + air-writing bonus
@@ -43,8 +44,9 @@ docs/                   report outline, training history
 ## Run it
 
 ```bash
-pip install numpy matplotlib
+pip install -r requirements.txt
 python src/train.py       # trains (~3 min) and exports the weights
+python src/train_v3.py    # current 11-class model (digits + "not a digit")
 python src/evaluate.py    # accuracy + confusion matrix
 ```
 
