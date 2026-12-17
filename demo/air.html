@@ -315,8 +315,8 @@
   document.querySelectorAll('.rv').forEach(el => io.observe(el));
 })();
 
-let W = null, B = null;
-fetch('weights.json').then(r => r.json()).then(j => { W = j.weights; B = j.biases; });
+let W = null, B = null, MODELS = null;
+fetch('weights.json').then(r => r.json()).then(j => { MODELS = j.models; W = MODELS[MODELS.length-1].weights; B = MODELS[MODELS.length-1].biases; });
 
 // hidden model canvas (280x280), the small "what the model sees" thumbnail
 const cv = document.getElementById('draw'), ctx = cv.getContext('2d');
@@ -368,7 +368,7 @@ function toInput() {
   return out;
 }
 
-function forward(x) {
+function forwardOne(x, W, B) {
   let a = Array.from(x);
   const acts = [a.slice()];
   for (let l = 0; l < W.length; l++) {
@@ -386,6 +386,18 @@ function forward(x) {
 }
 
 
+
+function forward(x){
+  const base=forwardOne(x,W,B); const avg=new Array(11).fill(0); let c=0;
+  for(const m of MODELS) for(const [dy,dx] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+    const sh=new Float32Array(784);
+    for(let y=0;y<28;y++)for(let xx=0;xx<28;xx++){const ny=y+dy,nx=xx+dx; if(ny>=0&&ny<28&&nx>=0&&nx<28) sh[ny*28+nx]=x[y*28+xx];}
+    const p=forwardOne(sh,m.weights,m.biases).p; for(let i=0;i<11;i++)avg[i]+=p[i]; c++;
+  }
+  for(let i=0;i<11;i++)avg[i]/=c;
+  return {p:avg,acts:base.acts};
+}
+
 // ---------- live neuron visualisation ----------
 const viz = document.getElementById('viz'), vctx = viz.getContext('2d');
 function layerDots(actsArr, x0, cols, rows, cell, maxR) {
@@ -402,15 +414,15 @@ function layerDots(actsArr, x0, cols, rows, cell, maxR) {
 function drawViz(acts) {
   vctx.clearRect(0, 0, viz.width, viz.height);
   vctx.fillStyle = '#5a6068'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.textAlign = 'center';
-  if (!acts) acts = [new Array(784).fill(0), new Array(128).fill(0), new Array(64).fill(0), new Array(11).fill(0)];
+  if (!acts) acts = [new Array(784).fill(0), new Array(256).fill(0), new Array(128).fill(0), new Array(11).fill(0)];
   for (let i = 0; i < 784; i++) {
     const v = acts[0][i];
     vctx.fillStyle = `rgba(20,24,29,${0.05 + 0.95 * v})`;
     vctx.fillRect(30 + (i % 28) * 6, 30 + Math.floor(i / 28) * 6, 5, 5);
   }
   vctx.fillStyle = '#5a6068'; vctx.fillText('INPUT · 784', 114, 224);
-  layerDots(acts[1], 300, 16, 8, 13, 3.6); vctx.fillText('HIDDEN · 128', 404, 224);
-  layerDots(acts[2], 580, 8, 8, 16, 4.6); vctx.fillText('HIDDEN · 64', 644, 224);
+  layerDots(acts[1], 300, 16, 16, 7, 2.2); vctx.fillText('HIDDEN · 256', 404, 224);
+  layerDots(acts[2], 580, 16, 8, 9, 3); vctx.fillText('HIDDEN · 128', 644, 224);
   let top = 0; for (let d = 1; d < acts[3].length; d++) if (acts[3][d] > acts[3][top]) top = d;
   for (let d = 0; d < acts[3].length; d++) {
     const y = 34 + d * 17, p = acts[3][d];
@@ -429,7 +441,7 @@ function drawViz(acts) {
 drawViz(null);
 
 let lastTop = -1;
-const CONF_MIN = 0.80;   // below 80% confidence the model refuses to answer
+const CONF_MIN = 0.85;   // below 80% confidence the model refuses to answer
 function predict() {
   if (!W) return;
   const inp = toInput(); if (!inp) return;

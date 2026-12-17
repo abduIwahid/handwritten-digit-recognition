@@ -324,7 +324,7 @@
       </div>
     </div>
     <div class="stats">
-      <div class="stat"><b id="accHero">98.51%</b><span>Test accuracy</span></div>
+      <div class="stat"><b id="accHero">98.96%</b><span>Test accuracy</span></div>
       <div class="stat"><b>109,451</b><span>Parameters learned</span></div>
       <div class="stat"><b>189,000</b><span>Training images + augmented + junk</span></div>
       <div class="stat"><b>0</b><span>ML libraries used</span></div>
@@ -357,7 +357,7 @@
       <div class="card step rv"><div class="num">1</div><h4>You draw</h4>
         <p>Your drawing is shrunk to 28×28 pixels and centred by its centre of mass, exactly how the MNIST dataset was prepared, so the network sees what it expects.</p></div>
       <div class="card step rv"><div class="num">2</div><h4>The network thinks</h4>
-        <p>784 pixel values flow through two hidden layers (128 and 64 neurons, ReLU). Every connection multiplies by a weight the network learned during training.</p></div>
+        <p>784 pixel values flow through two hidden layers (256 and 128 neurons, ReLU), ensembled with the previous network and checked at five small shifts before answering. Every connection multiplies by a weight the network learned during training.</p></div>
       <div class="card step rv"><div class="num">3</div><h4>Softmax answers</h4>
         <p>The output layer turns eleven scores into probabilities that sum to 1, ten digits plus a “not a digit” class trained on scribbles, arrows and half-drawn shapes, so junk gets rejected instead of guessed.</p></div>
     </div>
@@ -371,7 +371,7 @@
     </div>
     <div class="arch rv">
       <div class="layer"><b>784</b><span>Input · pixels</span></div><div class="arrow">→</div>
-      <div class="layer hot"><b>128</b><span>Hidden · ReLU</span></div><div class="arrow">→</div>
+      <div class="layer hot"><b>256</b><span>Hidden · ReLU</span></div><div class="arrow">→</div>
       <div class="layer hot"><b>64</b><span>Hidden · ReLU</span></div><div class="arrow">→</div>
       <div class="layer"><b>11</b><span>Output · digits + reject</span></div>
     </div>
@@ -392,7 +392,7 @@
       <p>Measured on the 10,000-image MNIST test set, images the network never saw during training.</p>
     </div>
     <div class="results-grid">
-      <div class="card result rv"><b>98.51%</b><span>Overall test accuracy (9,851 / 10,000 correct)</span></div>
+      <div class="card result rv"><b>98.96%</b><span>Overall test accuracy (9,896 / 10,000 correct)</span></div>
       <div class="card result rv"><b>99.65%</b><span>Best digit, 1, the easiest to recognise</span></div>
       <div class="card result rv"><b>97.76%</b><span>Hardest digit, 5, often confused with 3</span></div>
     </div>
@@ -500,7 +500,7 @@ document.querySelectorAll('.qa button').forEach(btn => {
 });
 
 // ---------- the model ----------
-let W = null, B = null;
+let W = null, B = null, MODELS = null;
 const barsEl = document.getElementById('bars');
 for (let d = 0; d < 10; d++) {
   const row = document.createElement('div'); row.className = 'row'; row.id = 'row' + d;
@@ -508,7 +508,7 @@ for (let d = 0; d < 10; d++) {
   barsEl.appendChild(row);
 }
 fetch('weights.json').then(r => r.json()).then(j => {
-  W = j.weights; B = j.biases;
+  MODELS = j.models; W = MODELS[MODELS.length-1].weights; B = MODELS[MODELS.length-1].biases;
   document.getElementById('accHero').textContent = (j.test_accuracy * 100).toFixed(2) + '%';
 });
 
@@ -564,7 +564,7 @@ function toInput() {
 
 // forward pass: identical maths to src/neural_network.py
 // returns { p: probabilities, acts: [input, hidden1, hidden2, output] }
-function forward(x) {
+function forwardOne(x, W, B) {
   let a = Array.from(x);
   const acts = [a.slice()];
   for (let l = 0; l < W.length; l++) {
@@ -588,6 +588,18 @@ function forward(x) {
 }
 
 
+
+function forward(x){
+  const base=forwardOne(x,W,B); const avg=new Array(11).fill(0); let c=0;
+  for(const m of MODELS) for(const [dy,dx] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){
+    const sh=new Float32Array(784);
+    for(let y=0;y<28;y++)for(let xx=0;xx<28;xx++){const ny=y+dy,nx=xx+dx; if(ny>=0&&ny<28&&nx>=0&&nx<28) sh[ny*28+nx]=x[y*28+xx];}
+    const p=forwardOne(sh,m.weights,m.biases).p; for(let i=0;i<11;i++)avg[i]+=p[i]; c++;
+  }
+  for(let i=0;i<11;i++)avg[i]/=c;
+  return {p:avg,acts:base.acts};
+}
+
 // ---------- live neuron visualisation ----------
 const viz = document.getElementById('viz'), vctx = viz.getContext('2d');
 function layerDots(actsArr, x0, cols, rows, cell, maxR) {
@@ -604,7 +616,7 @@ function layerDots(actsArr, x0, cols, rows, cell, maxR) {
 function drawViz(acts) {
   vctx.clearRect(0, 0, viz.width, viz.height);
   vctx.fillStyle = '#666666'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.textAlign = 'center';
-  if (!acts) acts = [new Array(784).fill(0), new Array(128).fill(0), new Array(64).fill(0), new Array(11).fill(0)];
+  if (!acts) acts = [new Array(784).fill(0), new Array(256).fill(0), new Array(128).fill(0), new Array(11).fill(0)];
   // input as the 28x28 image itself
   for (let i = 0; i < 784; i++) {
     const v = acts[0][i];
@@ -612,8 +624,8 @@ function drawViz(acts) {
     vctx.fillRect(30 + (i % 28) * 6, 30 + Math.floor(i / 28) * 6, 5, 5);
   }
   vctx.fillStyle = '#666666'; vctx.fillText('INPUT · 784', 114, 224);
-  layerDots(acts[1], 300, 16, 8, 13, 3.6); vctx.fillText('HIDDEN · 128', 404, 224);
-  layerDots(acts[2], 580, 8, 8, 16, 4.6); vctx.fillText('HIDDEN · 64', 644, 224);
+  layerDots(acts[1], 300, 16, 16, 7, 2.2); vctx.fillText('HIDDEN · 256', 404, 224);
+  layerDots(acts[2], 580, 16, 8, 9, 3); vctx.fillText('HIDDEN · 128', 644, 224);
   // output: 10 dots with digit labels
   let top = 0; for (let d = 1; d < acts[3].length; d++) if (acts[3][d] > acts[3][top]) top = d;
   for (let d = 0; d < acts[3].length; d++) {
@@ -635,7 +647,7 @@ drawViz(null);
 
 let lastTop = -1;
 let lastPred = null;
-const CONF_MIN = 0.80;   // below 80% confidence the model refuses to answer
+const CONF_MIN = 0.85;   // below 80% confidence the model refuses to answer
 function show(probs) {
   const big = document.getElementById('big'), conf = document.getElementById('conf');
   const confuseEl = document.getElementById('confuse');
