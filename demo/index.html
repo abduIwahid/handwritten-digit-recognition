@@ -123,6 +123,9 @@
   .confuse { min-height: 1.4em; font-weight: 700; color: var(--ink); margin-top: 2px; }
   .vizrow { position: relative; z-index: 1; margin-top: clamp(18px, 3vw, 26px); padding-top: clamp(16px, 2.5vw, 22px); border-top: 1px solid var(--line); }
   .vizrow canvas { width: 100%; height: auto; display: block; }
+  .vizhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .vizhead h3 { margin: 0; }
+  .viznote { color: var(--muted); max-width: 760px; margin: 8px 0 4px; }
 
   /* ---------- sections: open, wide, separated by space (no boxes) ---------- */
   section.block { padding: clamp(64px, 9vw, 110px) 0 0; }
@@ -318,8 +321,12 @@
           </div>
         </div>
         <div class="vizrow">
-          <h3>Watch the network think: live activations</h3>
-          <canvas id="viz" width="1120" height="250"></canvas>
+          <div class="vizhead">
+            <h3>Watch the network think, live</h3>
+            <button class="btn btn-ghost btn-small" id="vizReplay" type="button">Replay forward pass</button>
+          </div>
+          <p class="viznote">Your drawing becomes 784 pixels. Signals travel through 256, then 128 hidden neurons, and the strongest output wins. Bright lines are the connections carrying the most signal.</p>
+          <canvas id="viz" width="1120" height="380" aria-label="Live neural network visualisation: input pixels, two hidden layers and output probabilities"></canvas>
         </div>
       </div>
     </div>
@@ -601,48 +608,130 @@ function forward(x){
 }
 
 // ---------- live neuron visualisation ----------
+// Adam Harley style forward pass, drawn with this network's real activations:
+// 784 input pixels -> 256 ReLU -> 128 ReLU -> 11 softmax outputs.
+// Bright lines are the strongest actual connections for the current drawing.
 const viz = document.getElementById('viz'), vctx = viz.getContext('2d');
-function layerDots(actsArr, x0, cols, rows, cell, maxR) {
-  const m = Math.max(...actsArr, 0.0001);
-  actsArr.forEach((v, i) => {
-    const cxp = x0 + (i % cols) * cell + cell / 2, cyp = 34 + Math.floor(i / cols) * cell + cell / 2;
-    const t = Math.min(1, v / m);
-    vctx.beginPath();
-    vctx.arc(cxp, cyp, 1.5 + maxR * t, 0, Math.PI * 2);
-    vctx.fillStyle = `rgba(37,37,37,${0.07 + 0.93 * t})`;
-    vctx.fill();
-  });
+const vizReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let vizActs = null, vizProbs = null, vizAnim = 0, vizStage = 4, vizStageAt = 0;
+
+function vizPos(layer, i) {
+  if (layer === 0) return [36 + (i % 28) * 7, 44 + Math.floor(i / 28) * 7];
+  if (layer === 1) return [330 + (i % 16) * 11, 44 + Math.floor(i / 16) * 11];
+  if (layer === 2) return [640 + (i % 16) * 11, 88 + Math.floor(i / 16) * 11];
+  return [895, 44 + i * 23];
 }
-function drawViz(acts) {
+function vizTop(arr, n) {
+  return arr.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, n).filter(x => x[0] > 0.001);
+}
+function vizEdges(acts) {
+  // Strongest real signal paths: activation x weight, top paths per boundary.
+  const edges = [];
+  if (typeof W === 'undefined' || !W || !W.length) return edges;
+  const bounds = [
+    { from: 0, to: 1, w: W[0], src: vizTop(acts[0], 70), dst: vizTop(acts[1], 36), keep: 90 },
+    { from: 1, to: 2, w: W[1], src: vizTop(acts[1], 36), dst: vizTop(acts[2], 28), keep: 80 },
+    { from: 2, to: 3, w: W[2], src: vizTop(acts[2], 28), dst: vizTop(acts[3], 11), keep: 60 }
+  ];
+  for (const b of bounds) {
+    const cand = [];
+    for (const [sv, si] of b.src) for (const [dv, di] of b.dst) {
+      const sig = sv * Math.abs(b.w[si][di]);
+      if (sig > 0.0005) cand.push({ from: b.from, to: b.to, si, di, sig });
+    }
+    cand.sort((a, c) => c.sig - a.sig);
+    const kept = cand.slice(0, b.keep);
+    const mx = kept.length ? kept[0].sig : 1;
+    kept.forEach(e => { e.t = e.sig / mx; edges.push(e); });
+  }
+  return edges;
+}
+let vizEdgeCache = [];
+function vizFrame(now) {
+  const acts = vizActs || [new Array(784).fill(0), new Array(256).fill(0), new Array(128).fill(0), new Array(11).fill(0)];
+  const stage = vizStage;
   vctx.clearRect(0, 0, viz.width, viz.height);
-  vctx.fillStyle = '#666666'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.textAlign = 'center';
-  if (!acts) acts = [new Array(784).fill(0), new Array(256).fill(0), new Array(128).fill(0), new Array(11).fill(0)];
-  // input as the 28x28 image itself
+  vctx.textAlign = 'center';
+
+  // connections under the neurons, with a travelling pulse on each line
+  for (const e of vizEdgeCache) {
+    if (e.to > stage) continue;
+    const [x1, y1] = vizPos(e.from, e.si), [x2, y2] = vizPos(e.to, e.di);
+    vctx.beginPath(); vctx.moveTo(x1, y1); vctx.lineTo(x2, y2);
+    vctx.strokeStyle = `rgba(37,37,37,${0.04 + 0.30 * e.t})`;
+    vctx.lineWidth = 0.6 + 1.6 * e.t; vctx.stroke();
+    if (vizActs && !vizReduced) {
+      const ph = ((now / 900) + (e.si % 13) / 13 + e.from * 0.33) % 1;
+      vctx.beginPath();
+      vctx.arc(x1 + (x2 - x1) * ph, y1 + (y2 - y1) * ph, 1.4 + 1.8 * e.t, 0, Math.PI * 2);
+      vctx.fillStyle = `rgba(37,37,37,${0.25 + 0.65 * e.t})`; vctx.fill();
+    }
+  }
+
+  // input: the real 28x28 image the network sees
   for (let i = 0; i < 784; i++) {
-    const v = acts[0][i];
-    vctx.fillStyle = `rgba(37,37,37,${0.05 + 0.95 * v})`;
-    vctx.fillRect(30 + (i % 28) * 6, 30 + Math.floor(i / 28) * 6, 5, 5);
+    const [x, y] = vizPos(0, i), v = acts[0][i];
+    vctx.fillStyle = `rgba(37,37,37,${0.05 + 0.95 * Math.min(1, v)})`;
+    vctx.fillRect(x - 3, y - 3, 6, 6);
   }
-  vctx.fillStyle = '#666666'; vctx.fillText('INPUT · 784', 114, 224);
-  layerDots(acts[1], 300, 16, 16, 7, 2.2); vctx.fillText('HIDDEN · 256', 404, 224);
-  layerDots(acts[2], 580, 16, 8, 9, 3); vctx.fillText('HIDDEN · 128', 644, 224);
-  // output: 10 dots with digit labels
-  let top = 0; for (let d = 1; d < acts[3].length; d++) if (acts[3][d] > acts[3][top]) top = d;
-  for (let d = 0; d < acts[3].length; d++) {
-    const y = 34 + d * 17, p = acts[3][d];
-    vctx.beginPath(); vctx.arc(880, y, 3 + 6 * p, 0, Math.PI * 2);
-    vctx.fillStyle = d === top && p > 0 ? '#252525' : `rgba(37,37,37,${0.10 + 0.5 * p})`;
+  // hidden layers: every neuron, size and darkness by activation
+  for (const layer of [1, 2]) {
+    if (layer > stage) continue;
+    const arr = acts[layer], m = Math.max(...arr, 0.0001);
+    arr.forEach((v, i) => {
+      const [x, y] = vizPos(layer, i), t = Math.min(1, v / m);
+      vctx.beginPath(); vctx.arc(x, y, 1.6 + 3.4 * t, 0, Math.PI * 2);
+      vctx.fillStyle = `rgba(37,37,37,${0.07 + 0.93 * t})`; vctx.fill();
+    });
+  }
+  // output: 11 neurons with live probabilities (ensemble average when given)
+  const probs = vizProbs || acts[3];
+  let top = 0; for (let d = 1; d < probs.length; d++) if (probs[d] > probs[top]) top = d;
+  if (stage >= 3) for (let d = 0; d < probs.length; d++) {
+    const [x, y] = vizPos(3, d), p = probs[d] || 0;
+    vctx.beginPath(); vctx.arc(x, y, 4 + 9 * p, 0, Math.PI * 2);
+    vctx.fillStyle = (d === top && p > 0) ? '#252525' : `rgba(37,37,37,${0.10 + 0.55 * p})`;
     vctx.fill();
-    vctx.fillStyle = d === top && p > 0 ? '#252525' : '#666666';
-    vctx.font = (d === top && p > 0 ? '800' : '600') + ' 14px "Plus Jakarta Sans", sans-serif';
-    vctx.textAlign = 'left'; vctx.fillText((d === 10 ? '✕' : d) + '  ' + (p * 100).toFixed(0) + '%', 900, y + 5);
-    vctx.textAlign = 'center'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif'; vctx.fillStyle = '#666666';
+    vctx.textAlign = 'left';
+    vctx.fillStyle = (d === top && p > 0) ? '#252525' : '#666666';
+    vctx.font = ((d === top && p > 0) ? '800' : '600') + ' 15px "Plus Jakarta Sans", sans-serif';
+    vctx.fillText((d === 10 ? 'not a digit' : d) + '  ' + (p * 100).toFixed(0) + '%', x + 20, y + 5);
+    vctx.textAlign = 'center';
   }
-  vctx.fillText('OUTPUT · 11', 905, 224);
-  // arrows between layers
+  // layer labels
+  vctx.fillStyle = '#666666'; vctx.font = '700 15px "Plus Jakarta Sans", sans-serif';
+  vctx.fillText('INPUT · 784 PIXELS', 131, 262);
+  vctx.fillText('HIDDEN · 256 · ReLU', 412, 262);
+  vctx.fillText('HIDDEN · 128 · ReLU', 722, 262);
+  vctx.fillText('OUTPUT · 11', 940, 318);
   vctx.fillStyle = '#252525'; vctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
-  vctx.fillText('→', 250, 122); vctx.fillText('→', 535, 122); vctx.fillText('→', 790, 122);
+  vctx.fillText('→', 272, 150); vctx.fillText('→', 572, 150); vctx.fillText('→', 862, 150);
+  vctx.fillStyle = '#666666'; vctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
+  const stageText = !vizActs ? 'Draw a digit and watch the signal travel through the network.'
+    : stage === 0 ? 'Step 1: your drawing is cropped, centred and shrunk to 28 by 28 pixels.'
+    : stage === 1 ? 'Step 2: 256 hidden neurons fire on strokes, curves and corners.'
+    : stage === 2 ? 'Step 3: 128 neurons combine those features into digit shapes.'
+    : 'Step 4: softmax turns the last layer into probabilities. The brightest output wins.';
+  vctx.fillText(stageText, 560, 352);
+
+  if (vizActs && stage < 3 && now - vizStageAt > 650) { vizStage++; vizStageAt = now; }
+  if (vizActs && !vizReduced) vizAnim = requestAnimationFrame(vizFrame);
 }
+function drawViz(acts, probs) {
+  vizActs = acts; vizProbs = probs || null;
+  vizStage = 4; vizEdgeCache = acts ? vizEdges(acts) : [];
+  cancelAnimationFrame(vizAnim);
+  vizFrame(performance.now());
+}
+function replayViz() {
+  if (!vizActs) return;
+  vizStage = 0; vizStageAt = performance.now();
+  cancelAnimationFrame(vizAnim);
+  vizFrame(performance.now());
+  if (vizReduced) { vizStage = 4; vizFrame(performance.now()); }
+}
+const vizReplayBtn = document.getElementById('vizReplay');
+if (vizReplayBtn) vizReplayBtn.onclick = replayViz;
 drawViz(null);
 
 let lastTop = -1;
@@ -704,7 +793,7 @@ function predict() {
   const inp = toInput();
   if (!inp) { show(null); drawViz(null); return; }
   const r = forward(inp);
-  show(r.p); drawViz(r.acts);
+  show(r.p); drawViz(r.acts, r.p);
 }
 
 
